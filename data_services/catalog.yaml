@@ -1146,6 +1146,8 @@ departments:
         dataset_type: Citizen Centric
         schema_source: Department Provided
         frequency: Quaterly
+        timeline: "2023 - ongoing"
+        api_available: N
         description: >-
           A satellite-based agricultural monitoring system to estimate Crop
           Acreage and Yield Estimation at State, District, Block, and Gram
