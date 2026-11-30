@@ -494,3 +494,58 @@ def test_publish_outcome_is_recorded_for_unchanged_tables_too(storage):
     sync(storage, parse_catalog(_CATALOG), client=_fake_client())
 
     assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"published"}
+
+
+def test_client_loaded_in_background_publishes_after_ingest(storage):
+    """A real CLI sync loads the OpenMetadata SDK on a background thread;
+    sync() ingests first and only waits for the client at the publish step."""
+
+    from concurrent.futures import Future
+
+    client = _fake_client()
+    future: Future = Future()
+    original = sync_module._ingest_all
+
+    def ingest_then_resolve(*args, **kwargs):
+        assert not future.done()  # ingestion starts before the client exists
+        original(*args, **kwargs)
+        future.set_result(client)  # the "SDK" finishes loading only now
+
+    sync_module._ingest_all = ingest_then_resolve
+    try:
+        outcomes = _by_table(sync(storage, parse_catalog(_CATALOG), client_future=future))
+    finally:
+        sync_module._ingest_all = original
+
+    assert {t: (o.ingest, o.publish) for t, o in outcomes.items()} == {
+        "pwd.vishwakarma.works": ("ingested", "published"),
+        "pwd.vishwakarma.tenders": ("ingested", "published"),
+    }
+    assert _published_tables(client) == ["tenders", "works"]
+    assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"published"}
+
+
+def test_background_client_failure_keeps_storage_and_marks_publish_failed(storage):
+    from concurrent.futures import Future
+
+    future: Future = Future()
+    future.set_exception(RuntimeError("SDK could not connect"))
+
+    outcomes = _by_table(sync(storage, parse_catalog(_CATALOG), client_future=future))
+
+    assert {o.ingest for o in outcomes.values()} == {"ingested"}
+    assert {o.publish for o in outcomes.values()} == {"failed"}
+    assert all("OpenMetadata unavailable" in o.detail for o in outcomes.values())
+    assert lookups.get_table(storage, "pwd.vishwakarma.works") is not None  # storage kept
+    assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"failed"}
+
+
+def test_check_openmetadata_reachable_fails_fast(monkeypatch):
+    import requests
+
+    def _down(*args, **kwargs):
+        raise requests.exceptions.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "get", _down)
+    with pytest.raises(requests.exceptions.ConnectionError, match="isn't reachable"):
+        sync_module._check_openmetadata_reachable("http://localhost:1/api")

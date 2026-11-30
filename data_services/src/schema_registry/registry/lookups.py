@@ -571,6 +571,39 @@ def update_run(storage: ObjectStorage, run_id: str, **fields) -> None:
         storage.write_csv(RUNS_PATH, rows)
 
 
+def record_publish_outcomes(storage: ObjectStorage, outcomes: dict[str, tuple[str, str]]) -> int:
+    """Set `publish_status`/`error` on each table's newest snapshot run row
+    (the row latest_snapshot_run() would return) in ONE locked update of
+    runs.csv. `outcomes` is {table_id: (status, error)}. Tables with no such
+    row, or whose row already says exactly this, are left alone. Returns how
+    many rows changed.
+
+    Replaces one latest_snapshot_run() + update_run() per table: ~8 storage
+    requests each, one table after another, which was ~70 s of a 20-table
+    publish on Dev Wasabi."""
+
+    if not outcomes:
+        return 0
+    with storage.lock(RUNS_PATH):
+        rows = storage.read_csv(RUNS_PATH) if storage.exists(RUNS_PATH) else []
+        newest: dict[str, dict] = {}
+        for row in rows:  # append-ordered: last snapshot row per table wins
+            if row.get("table_id") in outcomes and row.get("publish_status") != "not_attempted":
+                newest[row["table_id"]] = row
+        changed = 0
+        for table_id, (status, error) in outcomes.items():
+            row = newest.get(table_id)
+            if row is None or not row.get("run_id"):
+                continue
+            if row.get("publish_status") == status and (row.get("error") or "") == (error or ""):
+                continue
+            row["publish_status"], row["error"] = status, error or ""
+            changed += 1
+        if changed:
+            storage.write_csv(RUNS_PATH, rows)
+    return changed
+
+
 def latest_snapshot_run(storage: ObjectStorage, table_id: str) -> dict | None:
     """Newest run row for `table_id` that actually wrote a snapshot
     (`publish_status` != not_attempted), or None.

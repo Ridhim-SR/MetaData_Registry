@@ -335,6 +335,7 @@ def sync(
     max_workers: int | None = None,
     field_dictionary_workers: int | None = None,
     publish_workers: int | None = None,
+    client_future: Future | None = None,
 ) -> list[Outcome]:
     """Run the steps in the module docstring. `setup` is the OpenMetadata
     setup callable (custom properties); `client` None = storage only.
@@ -410,6 +411,8 @@ def sync(
 
     if client is not None and setup is not None and not dry_run:
         setup()
+    # With `client_future`, the SDK import, client and setup are being made on
+    # another thread (see _main); they're only waited for at the publish step.
 
     outcomes: dict[str, Outcome] = {}
     if not publish_only:
@@ -429,62 +432,108 @@ def sync(
             _ingest_all(storage, dataset_jobs, dry_run, reclassify, parallel_dictionaries,
                         max_workers, field_dictionary_workers, outcomes, index=ChangeIndex(storage))
 
-    targets = _tables_to_publish(storage, departments, publish_only, only_department)
-    publish_jobs = [
-        (table_id, allow_category, outcomes.setdefault(table_id, Outcome(table_id)))
-        for table_id, allow_category in targets
-    ]
-
-    def publish_one(job: tuple[str, bool, Outcome]) -> Outcome:
-        table_id, allow_category, outcome = job
-        if outcome.ingest == "failed":
-            outcome.publish = "skipped"
-        elif client is None or dry_run:
-            outcome.publish = "skipped" if client is None else "would publish"
-        else:
-            try:
-                publish_table(client, storage, table_id, allow_category_below_columns=allow_category)
-                outcome.publish = "published"
-                _record_publish(storage, table_id, "published")
-            except Exception as exc:  # noqa: BLE001
-                outcome.publish = "failed"
-                outcome.detail = f"{outcome.detail}; publish: {exc}".lstrip("; ")
-                _record_publish(storage, table_id, "failed", error=f"{type(exc).__name__}: {exc}")
-        return outcome
-
-    eligible_jobs = [job for job in publish_jobs if job[2].ingest != "failed"]
-    if client is not None and not dry_run and len(eligible_jobs) > 1:
+    openmetadata_error = ""
+    if client_future is not None:
+        # Normally already finished: ingestion against Wasabi takes longer
+        # than loading the SDK. Storage is written either way, so a failure
+        # here marks every table's publish as failed (the next sync, or
+        # `republish`, publishes them) instead of losing the ingest.
+        started = time.perf_counter()
         try:
-            batch_results = publish_tables(
-                client,
-                storage,
-                [(table_id, allow_category) for table_id, allow_category, _ in eligible_jobs],
-                max_workers=publish_workers,
-            )
-        except Exception as exc:  # noqa: BLE001 -- retain sync's per-table failure reporting
-            batch_results = {
-                table_id: {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-                for table_id, _, _ in eligible_jobs
-            }
-        for table_id, _, outcome in publish_jobs:
+            client = client_future.result()
+        except Exception as exc:  # noqa: BLE001
+            openmetadata_error = f"OpenMetadata unavailable: {type(exc).__name__}: {exc}"
+            logger.error(openmetadata_error)
+        logger.info(
+            f"Stage timing: stage=openmetadata_wait elapsed_ms={(time.perf_counter() - started) * 1000:.1f}"
+        )
+        if client is not None and not dry_run:
+            from src.schema_registry.openmetadata.publish import publish_table, publish_tables
+
+    # Each table's publish outcome goes into `recorded` and is written to
+    # runs.csv in ONE locked update afterwards, and the registry files the
+    # publisher reads per table (tables/datasets/departments.csv) come from a
+    # per-run cache: lookups.batched(). Before, each table did its own locked
+    # read-modify-write of runs.csv one after another -- ~70 s of a 20-table
+    # publish on Dev Wasabi. The table data itself (curated snapshots) is
+    # still read from storage for every table.
+    recorded: dict[str, tuple[str, str]] = {}
+    with lookups.batched(storage):
+        targets = _tables_to_publish(storage, departments, publish_only, only_department)
+        publish_jobs = [
+            (table_id, allow_category, outcomes.setdefault(table_id, Outcome(table_id)))
+            for table_id, allow_category in targets
+        ]
+
+        if openmetadata_error:
+            for table_id, _, outcome in publish_jobs:
+                if outcome.ingest == "failed":
+                    outcome.publish = "skipped"
+                    continue
+                outcome.publish = "failed"
+                outcome.detail = f"{outcome.detail}; publish: {openmetadata_error}".lstrip("; ")
+                if not dry_run:
+                    recorded[table_id] = ("failed", openmetadata_error)
+
+        def publish_one(job: tuple[str, bool, Outcome]) -> Outcome:
+            table_id, allow_category, outcome = job
             if outcome.ingest == "failed":
                 outcome.publish = "skipped"
-                continue
-            result = batch_results.get(
-                table_id,
-                {"status": "failed", "error": "bulk publisher returned no result for this table"},
-            )
-            if result.get("status") == "published":
-                outcome.publish = "published"
-                _record_publish(storage, table_id, "published")
+            elif client is None or dry_run:
+                outcome.publish = "skipped" if client is None else "would publish"
             else:
-                error = result.get("error") or "bulk publisher returned an unsuccessful status"
-                outcome.publish = "failed"
-                outcome.detail = f"{outcome.detail}; publish: {error}".lstrip("; ")
-                _record_publish(storage, table_id, "failed", error=error)
-    else:
-        for job in publish_jobs:
-            publish_one(job)
+                try:
+                    publish_table(client, storage, table_id, allow_category_below_columns=allow_category)
+                    outcome.publish = "published"
+                    recorded[table_id] = ("published", "")
+                except Exception as exc:  # noqa: BLE001
+                    outcome.publish = "failed"
+                    outcome.detail = f"{outcome.detail}; publish: {exc}".lstrip("; ")
+                    recorded[table_id] = ("failed", f"{type(exc).__name__}: {exc}")
+            return outcome
+
+        eligible_jobs = [job for job in publish_jobs if job[2].ingest != "failed"]
+        if openmetadata_error:
+            pass  # every table already marked failed above
+        elif client is not None and not dry_run and len(eligible_jobs) > 1:
+            try:
+                batch_results = publish_tables(
+                    client,
+                    storage,
+                    [(table_id, allow_category) for table_id, allow_category, _ in eligible_jobs],
+                    max_workers=publish_workers,
+                )
+            except Exception as exc:  # noqa: BLE001 -- retain sync's per-table failure reporting
+                batch_results = {
+                    table_id: {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+                    for table_id, _, _ in eligible_jobs
+                }
+            for table_id, _, outcome in publish_jobs:
+                if outcome.ingest == "failed":
+                    outcome.publish = "skipped"
+                    continue
+                result = batch_results.get(
+                    table_id,
+                    {"status": "failed", "error": "bulk publisher returned no result for this table"},
+                )
+                if result.get("status") == "published":
+                    outcome.publish = "published"
+                    recorded[table_id] = ("published", "")
+                else:
+                    error = result.get("error") or "bulk publisher returned an unsuccessful status"
+                    outcome.publish = "failed"
+                    outcome.detail = f"{outcome.detail}; publish: {error}".lstrip("; ")
+                    recorded[table_id] = ("failed", error)
+        else:
+            for job in publish_jobs:
+                publish_one(job)
+
+    try:
+        changed = lookups.record_publish_outcomes(storage, recorded)
+        if recorded:
+            logger.info(f"Run log: publish outcome recorded for {changed} of {len(recorded)} table(s) in one update")
+    except Exception as exc:  # noqa: BLE001 -- a broken log row must never fail the sync
+        logger.error(f"Could not record publish outcomes in {lookups.RUNS_PATH}: {exc}")
 
     if not publish_only and not only_department:
         listed = {table_id for table_id, _ in targets}
@@ -502,6 +551,35 @@ def print_summary(outcomes: list[Outcome]) -> None:
         print(f"{o.table_id:<{width}}  {o.ingest:<13} {o.publish:<14} {o.detail}")
     failed = sum("failed" in (o.ingest, o.publish) for o in outcomes)
     print(f"\n{len(outcomes)} table(s), {failed} failed")
+
+
+def _check_openmetadata_reachable(host_port: str) -> None:
+    """The same quick check get_client() starts with, without importing the
+    SDK, so a real sync still refuses to start (nothing written) when
+    OpenMetadata is down."""
+
+    import requests
+
+    try:
+        requests.get(f"{(host_port or '').rstrip('/')}/v1/system/version", timeout=8)
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, requests.exceptions.MissingSchema,
+            requests.exceptions.InvalidURL) as exc:
+        raise requests.exceptions.ConnectionError(f"OpenMetadata at {host_port} isn't reachable") from exc
+
+
+def _load_openmetadata_client(host_port: str, token: str) -> "OpenMetadata":
+    """Background-thread job: import the SDK, build the client, run setup."""
+
+    started = time.perf_counter()
+    from src.schema_registry.openmetadata.publish import get_client
+    from src.schema_registry.openmetadata.setup_custom_properties import setup as setup_custom_properties
+
+    client = get_client(host_port=host_port, jwt_token=token)
+    setup_custom_properties(host_port=host_port, jwt_token=token)
+    logger.info(
+        f"Stage timing: stage=openmetadata_load elapsed_ms={(time.perf_counter() - started) * 1000:.1f}"
+    )
+    return client
 
 
 def _main(argv: list[str]) -> int:
@@ -551,19 +629,26 @@ def _main(argv: list[str]) -> int:
         confirm_changes(f"sync {which} in catalog.yaml -- "
                         + ("republish what's stored" if args.publish_only else "store in Wasabi and publish"))
 
-    client = setup = None
+    client = setup = client_future = None
     host, token = os.environ.get("OPENMETADATA_HOST_PORT"), os.environ.get("OPENMETADATA_JWT_TOKEN")
-    if token:
+    if token and args.dry_run:
         from src.schema_registry.openmetadata.publish import get_client
-        from src.schema_registry.openmetadata.setup_custom_properties import setup as setup_custom_properties
 
         client = get_client(host_port=host, jwt_token=token)
-        setup = lambda: setup_custom_properties(host_port=host, jwt_token=token)  # noqa: E731
+    elif token:
+        # A real upload: fail fast if OpenMetadata is down (0.1 s, before any
+        # storage write, same as before), then load the SDK (~6 s), build the
+        # client and run setup on a background thread while ingestion talks
+        # to Wasabi. sync() waits for it only when it reaches publishing.
+        _check_openmetadata_reachable(host)
+        loader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="openmetadata-load")
+        client_future = loader.submit(_load_openmetadata_client, host, token)
+        loader.shutdown(wait=False)
     else:
         logger.warning("No OpenMetadata token for this ENVIRONMENT -- storage only, nothing published.")
 
     outcomes = sync(
-        storage, departments, client=client, setup=setup,
+        storage, departments, client=client, setup=setup, client_future=client_future,
         dry_run=args.dry_run, publish_only=args.publish_only, only_department=args.department,
         reclassify=args.reclassify, max_workers=args.workers,
         field_dictionary_workers=args.field_dictionary_workers,
