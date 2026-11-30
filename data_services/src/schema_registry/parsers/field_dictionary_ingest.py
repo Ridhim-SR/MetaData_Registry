@@ -1,11 +1,12 @@
+from __future__ import annotations
+
 import csv
 import os
 import tempfile
 import time
 from concurrent.futures import Executor, ThreadPoolExecutor
 from pathlib import Path
-
-from metadata.ingestion.ometa.ometa_api import OpenMetadata
+from typing import TYPE_CHECKING
 
 from src.schema_registry import inputs
 from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
@@ -14,6 +15,9 @@ from src.schema_registry.pipeline import _timestamp, run
 from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
 from src.utils.logger import get_logger
+
+if TYPE_CHECKING:  # type hints only -- the SDK is slow to import (see sync.py)
+    from metadata.ingestion.ometa.ometa_api import OpenMetadata
 
 logger = get_logger(__name__)
 

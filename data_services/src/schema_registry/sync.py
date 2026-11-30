@@ -27,14 +27,15 @@ One table failing never stops the others; the command exits non-zero if
 anything failed, and prints a summary table either way.
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import sys
 import time
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from dataclasses import dataclass
-
-from metadata.ingestion.ometa.ometa_api import OpenMetadata
+from typing import TYPE_CHECKING
 
 from src.schema_registry import inputs
 from src.schema_registry.catalog import DatasetEntry, DepartmentEntry, load_catalog
@@ -44,6 +45,12 @@ from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
 from src.utils.config import check_sync_branch
 from src.utils.logger import get_logger
+
+if TYPE_CHECKING:
+    # Type hints only: importing the OpenMetadata SDK costs ~6 s, which a
+    # storage-only or dry run should never pay. It is imported where a client
+    # is actually used.
+    from metadata.ingestion.ometa.ometa_api import OpenMetadata
 
 logger = get_logger(__name__)
 
@@ -240,6 +247,53 @@ def _record_publish(storage: ObjectStorage, table_id: str, status: str, error: s
                      f"{lookups.RUNS_PATH}: {exc}")
 
 
+def _ingest_all(
+    storage: ObjectStorage,
+    dataset_jobs: list[tuple[DepartmentEntry, DatasetEntry]],
+    dry_run: bool,
+    reclassify: bool,
+    parallel_dictionaries: bool,
+    max_workers: int,
+    field_dictionary_workers: int,
+    outcomes: dict[str, Outcome],
+) -> None:
+    """Ingest every dataset through one bounded table pool, recording each
+    table's Outcome in `outcomes`."""
+
+    if not parallel_dictionaries:
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            for dept, ds in dataset_jobs:
+                for outcome in _ingest_dataset(
+                    storage, dept, ds, dry_run, reclassify=reclassify, executor=executor
+                ):
+                    outcomes[outcome.table_id] = outcome
+        return
+
+    # Field dictionaries write distinct datasets, with shared registry
+    # files protected by lookups' locks. Their per-table runs share
+    # the table pool (no nested pool: a dictionary worker submits and
+    # waits, table workers never submit back), so a big dictionary
+    # file and ordinary tables overlap without oversubscribing Wasabi.
+    with ThreadPoolExecutor(max_workers=field_dictionary_workers) as dictionary_executor, \
+            ThreadPoolExecutor(max_workers=max_workers) as table_executor:
+        scheduled: list[list[Outcome] | Future[list[Outcome]]] = []
+        for dept, ds in dataset_jobs:
+            if ds.field_dictionary:
+                scheduled.append(dictionary_executor.submit(
+                    _ingest_dataset, storage, dept, ds, dry_run,
+                    reclassify=reclassify, executor=table_executor,
+                ))
+            else:
+                scheduled.append(_ingest_dataset(
+                    storage, dept, ds, dry_run,
+                    reclassify=reclassify, executor=table_executor,
+                ))
+        for result in scheduled:
+            job_outcomes = result.result() if isinstance(result, Future) else result
+            for outcome in job_outcomes:
+                outcomes[outcome.table_id] = outcome
+
+
 def sync(
     storage: ObjectStorage,
     departments: list[DepartmentEntry],
@@ -320,7 +374,10 @@ def sync(
         # (and per-table pipeline locks) are what make this safe on dev/prod.
         parallel_dictionaries = field_dictionary_workers > 1 and len(dictionary_jobs) > 1
 
-    from src.schema_registry.openmetadata.publish import publish_table, publish_tables
+    if client is not None and not dry_run:
+        # Only a run that really publishes loads the SDK (see the import note
+        # at the top of this module).
+        from src.schema_registry.openmetadata.publish import publish_table, publish_tables
 
     if client is not None and setup is not None and not dry_run:
         setup()
@@ -333,38 +390,13 @@ def sync(
         # this block and ordered to avoid concurrent OpenMetadata mutations.
         for dept in departments:
             _ensure_department(storage, dept, dry_run)
-        if not parallel_dictionaries:
-            with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                for dept, ds in dataset_jobs:
-                    for outcome in _ingest_dataset(
-                        storage, dept, ds, dry_run, reclassify=reclassify, executor=executor
-                    ):
-                        outcomes[outcome.table_id] = outcome
-        else:
-            # Field dictionaries write distinct datasets, with shared registry
-            # files protected by lookups' locks. Their per-table runs share
-            # the table pool (no nested pool: a dictionary worker submits and
-            # waits, table workers never submit back), so a big dictionary
-            # file and ordinary tables overlap without oversubscribing Wasabi.
-            # Publication remains below this block.
-            with ThreadPoolExecutor(max_workers=field_dictionary_workers) as dictionary_executor, \
-                    ThreadPoolExecutor(max_workers=max_workers) as table_executor:
-                scheduled: list[list[Outcome] | Future[list[Outcome]]] = []
-                for dept, ds in dataset_jobs:
-                    if ds.field_dictionary:
-                        scheduled.append(dictionary_executor.submit(
-                            _ingest_dataset, storage, dept, ds, dry_run,
-                            reclassify=reclassify, executor=table_executor,
-                        ))
-                    else:
-                        scheduled.append(_ingest_dataset(
-                            storage, dept, ds, dry_run,
-                            reclassify=reclassify, executor=table_executor,
-                        ))
-                for result in scheduled:
-                    job_outcomes = result.result() if isinstance(result, Future) else result
-                    for outcome in job_outcomes:
-                        outcomes[outcome.table_id] = outcome
+        # Registry rows (datasets/tables/runs.csv) from every table below are
+        # written once per file when this block ends, instead of a locked
+        # read-modify-write per table -- see lookups.batched(). Publishing
+        # starts after the block, so it reads the fully updated registry.
+        with lookups.batched(storage):
+            _ingest_all(storage, dataset_jobs, dry_run, reclassify, parallel_dictionaries,
+                        max_workers, field_dictionary_workers, outcomes)
 
     targets = _tables_to_publish(storage, departments, publish_only, only_department)
     publish_jobs = [
@@ -442,8 +474,6 @@ def print_summary(outcomes: list[Outcome]) -> None:
 
 
 def _main(argv: list[str]) -> int:
-    from src.schema_registry.openmetadata.publish import get_client
-    from src.schema_registry.openmetadata.setup_custom_properties import setup as setup_custom_properties
     from src.storage import storage_from_env
     from src.storage.backup import backup_after_run
     from src.utils.cli import confirm_changes
@@ -493,6 +523,9 @@ def _main(argv: list[str]) -> int:
     client = setup = None
     host, token = os.environ.get("OPENMETADATA_HOST_PORT"), os.environ.get("OPENMETADATA_JWT_TOKEN")
     if token:
+        from src.schema_registry.openmetadata.publish import get_client
+        from src.schema_registry.openmetadata.setup_custom_properties import setup as setup_custom_properties
+
         client = get_client(host_port=host, jwt_token=token)
         setup = lambda: setup_custom_properties(host_port=host, jwt_token=token)  # noqa: E731
     else:

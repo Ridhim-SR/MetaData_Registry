@@ -1,17 +1,18 @@
+from __future__ import annotations
+
 import csv
 import io
 import os
 import time
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from src.utils.config import load_env
-from metadata.ingestion.ometa.ometa_api import OpenMetadata
 
 from src.schema_registry import inputs
 from src.schema_registry.registry import lookups, paths
 from src.schema_registry.curate import CATEGORY_LEVELS, curate_schema, validate_category, validate_schema
-from src.schema_registry.openmetadata.publish import get_client, publish_table
 from src.schema_registry.parsers import agriculture_parser
 from src.schema_registry.parsers.csv_schema_parser import _normalize_header, parse_csv_text
 from src.schema_registry.parsers.ddl_parser import parse_postgres_columns
@@ -19,7 +20,26 @@ from src.storage import storage_from_env
 from src.storage.base import ObjectStorage
 from src.utils.logger import get_logger
 
+if TYPE_CHECKING:
+    from metadata.ingestion.ometa.ometa_api import OpenMetadata
+
 logger = get_logger(__name__)
+
+
+# The OpenMetadata SDK takes ~6 s to import, so it is loaded only when a run
+# actually publishes. These module-level names stay (tests patch
+# `pipeline.publish_table`), but the import happens on first call.
+def get_client(*args, **kwargs):
+    from src.schema_registry.openmetadata.publish import get_client as _get_client
+
+    return _get_client(*args, **kwargs)
+
+
+def publish_table(*args, **kwargs):
+    from src.schema_registry.openmetadata.publish import publish_table as _publish_table
+
+    return _publish_table(*args, **kwargs)
+
 
 _TRUE_VALUES = {"y", "yes", "true", "1"}
 

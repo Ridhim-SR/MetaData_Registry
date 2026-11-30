@@ -1,5 +1,7 @@
 import re
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 
@@ -58,12 +60,115 @@ def slugify(value: str) -> str:
     return slug
 
 
+class _Batch:
+    """Registry writes queued by `batched()` plus a per-run read cache.
+
+    `pending[path]` keeps (key, key_value, build_row, on_applied) in call
+    order; `cache[path]` is the lookup file as it was when first read in the
+    batch. Guarded by `mutex` because sync's table pool calls in from many
+    threads at once."""
+
+    def __init__(self) -> None:
+        self.mutex = threading.Lock()
+        self.pending: dict[str, list[tuple]] = {}
+        self.cache: dict[str, list[dict]] = {}
+
+
+_BATCH_ATTR = "_lookups_batch"
+# Flushed in the order a single run() wrote them: dataset, table, run log.
+_FLUSH_ORDER = (DEPARTMENTS_PATH, DATASETS_PATH, TABLES_PATH, RUNS_PATH)
+
+
+def _active_batch(storage: ObjectStorage) -> "_Batch | None":
+    return getattr(storage, _BATCH_ATTR, None)
+
+
+@contextmanager
+def batched(storage: ObjectStorage) -> Iterator[None]:
+    """Collect every registry upsert made inside the block and write each
+    lookup file ONCE at the end, under one lock per file.
+
+    Without this, each ingested table did its own lock + read + write + unlock
+    on datasets.csv, tables.csv and runs.csv. That is ~20 storage requests per
+    table, and because every worker needs the same three locks, a busy pool
+    spent most of its time waiting (S3 lock polling sleeps a whole second).
+
+    Inside the block:
+      * upserts are queued; each `build_row(existing)` still runs while the
+        file's lock is held, against a fresh read, in call order -- so
+        carry-forward merges (upsert_dataset) and cross-machine safety are
+        unchanged, only grouped;
+      * lookup reads come from a cache filled on first read, i.e. they see
+        the registry as it was when the batch started, not this batch's own
+        queued rows. Only use it around code that never needs to read back
+        what it just queued (sync's ingest phase: publish runs after it).
+
+    Flushes even when the block raises, so a failed run still leaves its
+    run-log rows. A crash before the flush loses this batch's registry rows,
+    but every snapshot is already stored and the next sync sees the tables
+    as new and re-ingests them, so nothing is silently lost. Nested calls
+    join the outer batch."""
+
+    if _active_batch(storage) is not None:
+        yield
+        return
+    batch = _Batch()
+    setattr(storage, _BATCH_ATTR, batch)
+    try:
+        yield
+    finally:
+        setattr(storage, _BATCH_ATTR, None)
+        _flush(storage, batch)
+
+
+def _flush(storage: ObjectStorage, batch: _Batch) -> None:
+    first_error: Exception | None = None
+    for path in sorted(batch.pending, key=lambda p: _FLUSH_ORDER.index(p) if p in _FLUSH_ORDER else len(_FLUSH_ORDER)):
+        jobs = batch.pending[path]
+        try:
+            with storage.lock(path):
+                rows = storage.read_csv(path) if storage.exists(path) else []
+                applied: list[tuple[Callable | None, dict | None]] = []
+                for key, key_value, build_row, on_applied in jobs:
+                    existing = next((r for r in rows if r[key] == key_value), None)
+                    rows = [r for r in rows if r[key] != key_value]
+                    rows.append(build_row(existing))
+                    applied.append((on_applied, existing))
+                storage.write_csv(path, rows)
+            for on_applied, existing in applied:
+                if on_applied is not None:
+                    on_applied(existing)
+            logger.info(f"Registry batch: {len(jobs)} row(s) written to {path} in one update")
+        except Exception as exc:  # noqa: BLE001 -- try the other files, then re-raise
+            logger.error(f"Registry batch: could not update {path} ({len(jobs)} row(s)): {exc}")
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
+
+
+def _read_rows(storage: ObjectStorage, path: str) -> list[dict]:
+    """A lookup file's rows ([] if it doesn't exist yet), served from the
+    active batch's cache when there is one. Callers must not mutate them."""
+
+    batch = _active_batch(storage)
+    if batch is not None:
+        with batch.mutex:
+            if path in batch.cache:
+                return batch.cache[path]
+    rows = storage.read_csv(path) if storage.exists(path) else []
+    if batch is not None:
+        with batch.mutex:
+            rows = batch.cache.setdefault(path, rows)
+    return rows
+
+
 def _upsert(
     storage: ObjectStorage,
     path: str,
     key: str,
     key_value: str,
     build_row: Callable[[dict | None], dict],
+    on_applied: Callable[[dict | None], None] | None = None,
 ) -> dict | None:
     """Insert the row for `key_value` into the lookup CSV at `path`, or
     replace the existing one -- e.g. re-registering a dataset once its
@@ -78,7 +183,17 @@ def _upsert(
 
     Locked per-path (storage.lock -- across machines on Wasabi) so
     concurrent callers writing to the same lookup file can't race on the
-    read-modify-write and lose or corrupt rows."""
+    read-modify-write and lose or corrupt rows.
+
+    Inside `batched()` the write is queued instead and this returns None;
+    `on_applied(existing)` runs once the row is actually written, either
+    way, so callers put their logging there."""
+
+    batch = _active_batch(storage)
+    if batch is not None:
+        with batch.mutex:
+            batch.pending.setdefault(path, []).append((key, key_value, build_row, on_applied))
+        return None
 
     with storage.lock(path):
         rows = storage.read_csv(path) if storage.exists(path) else []
@@ -86,7 +201,9 @@ def _upsert(
         rows = [r for r in rows if r[key] != key_value]
         rows.append(build_row(existing))
         storage.write_csv(path, rows)
-        return existing
+    if on_applied is not None:
+        on_applied(existing)
+    return existing
 
 
 def register_department(
@@ -104,7 +221,7 @@ def register_department(
     formatting, not synonyms/abbreviations of the same department).
     """
 
-    existing = _upsert(
+    _upsert(
         storage,
         DEPARTMENTS_PATH,
         "department_id",
@@ -119,39 +236,33 @@ def register_department(
                 else {}
             ),
         },
+        on_applied=lambda existing: logger.info(
+            f"Department {'re-registered' if existing else 'registered'}: {department_id} ({department_name})"
+        ),
     )
-    logger.info(f"Department {'re-registered' if existing else 'registered'}: {department_id} ({department_name})")
 
 
 def department_name(storage: ObjectStorage, department_id: str) -> str:
     """The department's full name from the lists ('' if not registered)."""
 
-    if not storage.exists(DEPARTMENTS_PATH):
-        return ""
-    return next((r["department_name"] for r in storage.read_csv(DEPARTMENTS_PATH)
+    return next((r["department_name"] for r in _read_rows(storage, DEPARTMENTS_PATH)
                  if r["department_id"] == department_id), "")
 
 
 def department_description(storage: ObjectStorage, department_id: str) -> str:
-    if not storage.exists(DEPARTMENTS_PATH):
-        return ""
     return next(
-        (r.get("department_description", "") for r in storage.read_csv(DEPARTMENTS_PATH)
+        (r.get("department_description", "") for r in _read_rows(storage, DEPARTMENTS_PATH)
          if r["department_id"] == department_id),
         "",
     )
 
 
 def department_exists(storage: ObjectStorage, department_id: str) -> bool:
-    if not storage.exists(DEPARTMENTS_PATH):
-        return False
-    return any(r["department_id"] == department_id for r in storage.read_csv(DEPARTMENTS_PATH))
+    return any(r["department_id"] == department_id for r in _read_rows(storage, DEPARTMENTS_PATH))
 
 
 def _find(storage: ObjectStorage, path: str, key: str, value: str) -> dict | None:
-    if not storage.exists(path):
-        return None
-    return next((r for r in storage.read_csv(path) if r[key] == value), None)
+    return next((r for r in _read_rows(storage, path) if r[key] == value), None)
 
 
 def get_dataset(storage: ObjectStorage, dataset_id: str) -> dict | None:
@@ -217,8 +328,10 @@ def upsert_dataset(
     # The carry-forward merge runs inside _upsert's lock -- reading the
     # existing row before taking the lock let two runs for tables in the
     # same dataset each overwrite the other's owner/category.
-    existing = _upsert(storage, DATASETS_PATH, "dataset_id", dataset_id, _merged)
-    logger.info(f"Dataset {'updated' if existing else 'created'}: {dataset_id}")
+    _upsert(
+        storage, DATASETS_PATH, "dataset_id", dataset_id, _merged,
+        on_applied=lambda existing: logger.info(f"Dataset {'updated' if existing else 'created'}: {dataset_id}"),
+    )
 
 
 DATASET_FIELDS = (
@@ -233,19 +346,30 @@ def set_dataset_fields(storage: ObjectStorage, dataset_id: str, department_id: s
     field removed there must be removed here too. Returns True if anything
     changed."""
 
-    existing = _find(storage, DATASETS_PATH, "dataset_id", dataset_id)
-    new_row = {
-        "dataset_id": dataset_id,
-        "department_id": department_id,
-        "dataset_name": dataset_name,
-        "deleted": existing.get("deleted", "") if existing else "",
-    }
-    new_row.update({field: (fields.get(field) or "") for field in DATASET_FIELDS})
-    existing = _upsert(storage, DATASETS_PATH, "dataset_id", dataset_id, lambda _: new_row)
-    changed = existing is None or any((existing.get(k) or "") != v for k, v in new_row.items())
-    if changed:
-        logger.info(f"Dataset fields set from catalog: {dataset_id}")
-    return changed
+    # Inside `batched()` the write is only queued, so this returns True.
+
+    def _row(existing: dict | None) -> dict:
+        # Built under the file's lock, so `deleted` comes from the row being
+        # replaced, not from an earlier (possibly cached) read.
+        row = {
+            "dataset_id": dataset_id,
+            "department_id": department_id,
+            "dataset_name": dataset_name,
+            "deleted": existing.get("deleted", "") if existing else "",
+        }
+        row.update({field: (fields.get(field) or "") for field in DATASET_FIELDS})
+        return row
+
+    outcome: dict[str, bool] = {"changed": True}
+
+    def _applied(existing: dict | None) -> None:
+        new_row = _row(existing)
+        outcome["changed"] = existing is None or any((existing.get(k) or "") != v for k, v in new_row.items())
+        if outcome["changed"]:
+            logger.info(f"Dataset fields set from catalog: {dataset_id}")
+
+    _upsert(storage, DATASETS_PATH, "dataset_id", dataset_id, _row, on_applied=_applied)
+    return outcome["changed"]
 
 
 def _latest_snapshot_path(storage: ObjectStorage, prefix: str, kind: str) -> str:
@@ -293,7 +417,7 @@ def latest_raw_snapshot_path(
 
 
 def upsert_table(storage: ObjectStorage, table_id: str, dataset_id: str, table_name: str, schema_name: str) -> None:
-    existing = _upsert(
+    _upsert(
         storage,
         TABLES_PATH,
         "table_id",
@@ -308,8 +432,10 @@ def upsert_table(storage: ObjectStorage, table_id: str, dataset_id: str, table_n
             "schema_name": schema_name,
             "deleted": "",
         },
+        on_applied=lambda existing: logger.info(
+            f"Table {'re-registered' if existing else 'registered'}: {table_id}"
+        ),
     )
-    logger.info(f"Table {'re-registered' if existing else 'registered'}: {table_id}")
 
 
 def soft_delete_table(storage: ObjectStorage, table_id: str) -> dict:
