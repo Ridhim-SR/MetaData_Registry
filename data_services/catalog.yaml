@@ -158,7 +158,7 @@ departments:
         steward:
         dataset_type: Citizen Centric
         schema_source: Public Extraction
-        frequency: yearly
+        frequency: Annual
         timeline: 2014-15 to 2025-26
         api_available: N
         description: >-
@@ -175,7 +175,7 @@ departments:
         steward:
         dataset_type: Administrative
         schema_source: Public Extraction
-        frequency: yearly
+        frequency: Annual
         timeline: 2023-27
         api_available: N
         description: >-
