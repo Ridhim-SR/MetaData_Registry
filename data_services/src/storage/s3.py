@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from src.storage.base import ObjectStorage, rows_to_csv
@@ -44,12 +45,18 @@ class S3ObjectStorage(ObjectStorage):
     ):
         self.bucket = bucket
         self.prefix = prefix.strip("/")
+        # botocore keeps only 10 connections per client by default, which caps
+        # sync's worker pools (8 table + 4 dictionary + publish workers) and
+        # makes extra requests queue for a free socket. S3_MAX_POOL_CONNECTIONS
+        # overrides the size.
+        pool = int(os.environ.get("S3_MAX_POOL_CONNECTIONS", "50"))
         self.client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
             aws_access_key_id=aws_access_key_id,
             aws_secret_access_key=aws_secret_access_key,
             region_name=region_name,
+            config=Config(max_pool_connections=pool),
         )
         self.lock_timeout_seconds = lock_timeout_seconds
         self.lock_ttl_seconds = lock_ttl_seconds

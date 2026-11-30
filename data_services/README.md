@@ -390,6 +390,20 @@ preparation and readback work (default 4). Tune these limits with
 variables. Use lower limits if Wasabi or OpenMetadata is rate-limited; raising
 them can help with network-bound workloads but should be benchmarked against
 the target services.
+
+Three things keep ingestion fast (measured 2026-11-30 on local MinIO, storage
+only, all 9 departments / 225 tables: 109.3 s → 26.8 s, stored output identical):
+- **Registry files are written once per run.** During sync's ingest phase,
+  `lookups.batched()` queues every `datasets.csv` / `tables.csv` / `runs.csv`
+  row and writes each file once at the end, under one lock, instead of a
+  locked read-modify-write per table (which made workers queue behind each
+  other). Rows are still merged under the lock against a fresh read, so
+  carry-forward and cross-machine safety are unchanged; the batch is flushed
+  even when ingestion fails. Publishing starts after the flush.
+- **The OpenMetadata SDK is imported only when a run publishes** (~6 s), so
+  `--dry-run` and storage-only runs don't pay for it.
+- **The S3 client keeps up to 50 connections** (botocore's default is 10).
+  Override with `S3_MAX_POOL_CONNECTIONS`.
 Stage timing log entries identify change checks, parsing, each S3 write, and
 OpenMetadata preparation, bulk upsert, finalization, and total publish time.
 **The bulk path is still experimental on `test/updasp-bulk-publish`: a local
