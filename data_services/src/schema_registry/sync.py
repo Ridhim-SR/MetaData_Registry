@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 from src.schema_registry import inputs
 from src.schema_registry.catalog import DatasetEntry, DepartmentEntry, load_catalog
+from src.schema_registry.change_index import ChangeIndex
 from src.schema_registry.parsers.field_dictionary_ingest import run_field_dictionary
 from src.schema_registry.pipeline import run
 from src.schema_registry.registry import lookups, paths
@@ -71,10 +72,32 @@ def _latest_archived_sha(storage: ObjectStorage, prefix: str, metadata: bool) ->
     return storage.read_bytes(files[-1]).decode().split()[0] if files else None
 
 
-def _table_needs_ingest(storage: ObjectStorage, dept_id: str, ds_slug: str, table, table_id: str) -> str | None:
-    """Why this table must be (re-)ingested, or None if nothing changed."""
+def _table_needs_ingest(
+    storage: ObjectStorage, dept_id: str, ds_slug: str, table, table_id: str,
+    index: ChangeIndex | None = None,
+) -> str | None:
+    """Why this table must be (re-)ingested, or None if nothing changed.
+
+    With an `index`, an unchanged table is recognised from folder listings
+    alone (see change_index.py) -- no file is downloaded. Whenever the index
+    can't prove "unchanged", the exact download + SHA-256 check below runs
+    exactly as before."""
 
     table_slug = lookups.slugify(table.name)
+    if index is not None and index.has(table.source) and (not table.metadata or index.has(table.metadata)):
+        # Both files exist (the listing says so), so a dry run still catches
+        # a missing file: has() False falls through to read_input below.
+        registered = lookups.get_table(storage, table_id)
+        if registered is None:
+            return "new table"
+        if (registered["table_name"], registered["schema_name"]) != (table.name, table.schema):
+            return "table name or schema changed"
+        prefix = paths.raw_source_prefix(dept_id, ds_slug, table_slug)
+        if index.same_as_latest_archive(table.source, prefix, metadata=False) and (
+            not table.metadata or index.same_as_latest_archive(table.metadata, prefix, metadata=True)
+        ):
+            return None
+
     source_bytes, _ = inputs.read_input(storage, table.source)  # first, so a dry run also catches a missing file
     registered = lookups.get_table(storage, table_id)
     if registered is None:
@@ -116,6 +139,7 @@ def _ingest_dataset(
     dry_run: bool,
     reclassify: bool = False,
     executor: Executor | None = None,
+    index: ChangeIndex | None = None,
 ) -> list[Outcome]:
     ds_slug = lookups.slugify(ds.name)
     outcomes: list[Outcome] = []
@@ -125,9 +149,13 @@ def _ingest_dataset(
         check_started = None
         try:
             check_started = time.perf_counter()
-            data, _ = inputs.read_input(storage, ds.field_dictionary)
-            previous = _latest_archived_sha(storage, paths.dataset_source_prefix(dept.id, ds_slug), metadata=False)
-            changed = inputs.sha256(data) != previous
+            source_prefix = paths.dataset_source_prefix(dept.id, ds_slug)
+            if index is not None and index.same_as_latest_archive(ds.field_dictionary, source_prefix, metadata=False):
+                changed = False  # proven identical from listings -- nothing downloaded
+            else:
+                data, _ = inputs.read_input(storage, ds.field_dictionary)
+                previous = _latest_archived_sha(storage, source_prefix, metadata=False)
+                changed = inputs.sha256(data) != previous
             logger.info(
                 f"Stage timing: stage=change_check dataset_id={dept.id}.{ds_slug} "
                 f"elapsed_ms={(time.perf_counter() - check_started) * 1000:.1f}"
@@ -168,7 +196,7 @@ def _ingest_dataset(
         try:
             check_started = time.perf_counter()
             try:
-                reason = _table_needs_ingest(storage, dept.id, ds_slug, table, table_id)
+                reason = _table_needs_ingest(storage, dept.id, ds_slug, table, table_id, index=index)
             finally:
                 logger.info(
                     f"Stage timing: stage=change_check table_id={table_id} "
@@ -256,6 +284,7 @@ def _ingest_all(
     max_workers: int,
     field_dictionary_workers: int,
     outcomes: dict[str, Outcome],
+    index: ChangeIndex | None = None,
 ) -> None:
     """Ingest every dataset through one bounded table pool, recording each
     table's Outcome in `outcomes`."""
@@ -264,7 +293,7 @@ def _ingest_all(
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             for dept, ds in dataset_jobs:
                 for outcome in _ingest_dataset(
-                    storage, dept, ds, dry_run, reclassify=reclassify, executor=executor
+                    storage, dept, ds, dry_run, reclassify=reclassify, executor=executor, index=index
                 ):
                     outcomes[outcome.table_id] = outcome
         return
@@ -281,12 +310,12 @@ def _ingest_all(
             if ds.field_dictionary:
                 scheduled.append(dictionary_executor.submit(
                     _ingest_dataset, storage, dept, ds, dry_run,
-                    reclassify=reclassify, executor=table_executor,
+                    reclassify=reclassify, executor=table_executor, index=index,
                 ))
             else:
                 scheduled.append(_ingest_dataset(
                     storage, dept, ds, dry_run,
-                    reclassify=reclassify, executor=table_executor,
+                    reclassify=reclassify, executor=table_executor, index=index,
                 ))
         for result in scheduled:
             job_outcomes = result.result() if isinstance(result, Future) else result
@@ -395,8 +424,10 @@ def sync(
         # read-modify-write per table -- see lookups.batched(). Publishing
         # starts after the block, so it reads the fully updated registry.
         with lookups.batched(storage):
+            # One listing per department folder answers "unchanged?" for every
+            # table without downloading anything (see change_index.py).
             _ingest_all(storage, dataset_jobs, dry_run, reclassify, parallel_dictionaries,
-                        max_workers, field_dictionary_workers, outcomes)
+                        max_workers, field_dictionary_workers, outcomes, index=ChangeIndex(storage))
 
     targets = _tables_to_publish(storage, departments, publish_only, only_department)
     publish_jobs = [

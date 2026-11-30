@@ -61,6 +61,19 @@ class ObjectStorage(ABC):
     def list(self, prefix: str) -> list[str]:
         ...
 
+    def list_etags(self, prefix: str) -> dict[str, str] | None:
+        """{relative path: content fingerprint} for every object below
+        `prefix`, in as few requests as the backend allows, or None if this
+        backend can't provide fingerprints cheaply.
+
+        The fingerprint is the object's MD5 hex digest when the backend
+        knows it (S3 single-part ETag, a local file's MD5); a backend may
+        return other ETag shapes (multipart "md5-N", encrypted objects),
+        which callers must treat as "unknown", never as equal content.
+        Used by sync's change check to skip downloading unchanged files."""
+
+        return None
+
     @abstractmethod
     def delete_prefix(self, prefix: str) -> int:
         """Delete every object below a relative prefix and return its count."""

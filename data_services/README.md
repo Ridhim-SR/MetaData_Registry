@@ -404,6 +404,15 @@ only, all 9 departments / 225 tables: 109.3 s → 26.8 s, stored output identica
   `--dry-run` and storage-only runs don't pay for it.
 - **The S3 client keeps up to 50 connections** (botocore's default is 10).
   Override with `S3_MAX_POOL_CONNECTIONS`.
+- **The change check reads folder listings, not files.** Before ingesting,
+  sync lists each department's `inputs/<dept>/` and `department/<dept>/`
+  folders once and compares S3 fingerprints (single-part ETag = MD5): a table
+  is skipped as unchanged only when its input file equals the newest archived
+  copy (whose `.sha256` must exist). Anything else -- different or non-MD5
+  ETags, local file paths, a backend without listings -- falls back to the
+  original download + SHA-256 check, so a real change is never skipped. On Dev
+  (2026-11-30, dry run): Horticulture 67.6 s → 14.2 s, 1,302 → 23 requests;
+  all 9 departments 189.6 s → 108.7 s, identical verdicts for every table.
 Stage timing log entries identify change checks, parsing, each S3 write, and
 OpenMetadata preparation, bulk upsert, finalization, and total publish time.
 **The bulk path is still experimental on `test/updasp-bulk-publish`: a local
