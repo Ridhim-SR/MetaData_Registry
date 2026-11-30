@@ -413,6 +413,20 @@ only, all 9 departments / 225 tables: 109.3 s → 26.8 s, stored output identica
   original download + SHA-256 check, so a real change is never skipped. On Dev
   (2026-11-30, dry run): Horticulture 67.6 s → 14.2 s, 1,302 → 23 requests;
   all 9 departments 189.6 s → 108.7 s, identical verdicts for every table.
+- **The OpenMetadata SDK loads in the background during a real upload.**
+  After a 0.1 s reachability check (so a sync still refuses to start, with
+  nothing written, when OpenMetadata is down), the SDK import (~6 s), client
+  and custom-property setup run on a background thread while ingestion talks
+  to Wasabi; publishing waits for it only when it gets there. If loading fails,
+  storage is kept and every table is reported/recorded as `publish failed`, so
+  the next sync (or `republish`) publishes it. Dry runs are unchanged.
+- **Publishing writes the run log once.** Each table's publish outcome is
+  collected and written to `runs.csv` in one locked update
+  (`lookups.record_publish_outcomes`) instead of one locked read-modify-write
+  per table, and registry reads during publishing use the per-run cache. Table
+  data (curated snapshots) is still read from storage for every table.
+  Measured on Dev (Irrigation, 20 tables, Dev Wasabi + local OpenMetadata,
+  2026-11-30): full upload 157.4 s → 73.7 s, storage requests 726 → 436.
 Stage timing log entries identify change checks, parsing, each S3 write, and
 OpenMetadata preparation, bulk upsert, finalization, and total publish time.
 **The bulk path is still experimental on `test/updasp-bulk-publish`: a local
