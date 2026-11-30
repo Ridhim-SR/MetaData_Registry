@@ -150,6 +150,20 @@ class S3ObjectStorage(ObjectStorage):
         ]
         return sorted(keys)
 
+    def list_etags(self, prefix: str) -> dict[str, str]:
+        """One paginated LIST (1,000 objects per request) instead of a HEAD +
+        GET per file. ETags come back quoted; for a single-part PUT they are
+        the object's MD5 (see ObjectStorage.list_etags for other shapes)."""
+
+        full_prefix = self._key(prefix)
+        prefix_len = len(self.prefix) + 1 if self.prefix else 0
+        paginator = self.client.get_paginator("list_objects_v2")
+        return {
+            obj["Key"][prefix_len:]: obj.get("ETag", "").strip('"').lower()
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=full_prefix)
+            for obj in page.get("Contents", [])
+        }
+
     def delete_prefix(self, prefix: str) -> int:
         keys = self.list(prefix)
         for key in keys:
