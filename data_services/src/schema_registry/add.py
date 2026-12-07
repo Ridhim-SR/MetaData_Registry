@@ -1,5 +1,4 @@
-"""Add or update a department's file in one step: upload it to storage and
-write its entry into catalog.yaml. No paths to choose or copy.
+"""Archive and add a department's file in one step.
 
     # a table (format guessed from the extension: .csv -> csv, else postgres_ddl)
     python3 -m src.schema_registry.add samples/pwd_vishwakarma.txt \\
@@ -13,18 +12,24 @@ write its entry into catalog.yaml. No paths to choose or copy.
     python3 -m src.schema_registry.add samples/dict.csv --department samaj_kalyan \\
         --dataset cmsvy --field-dictionary
 
-Files always go to  inputs/<department>/<dataset>/<file name>  in the
-Wasabi folder ENVIRONMENT points at (local/, dev/ or prod/).
-For production, run the same command on the production branch -- the
-catalog entry is already there, so only the upload happens.
+Before validation, each submission is archived byte-for-byte under
+intake/add/<department>/<dataset>/<submission-id>/. After validation, the
+raw archive is copied to the configured secondary backup. Validated files
+also go to inputs/<department>/<dataset>/<file name> in the configured
+storage.
+For production, run the same command on the production branch; existing
+catalog entries are updated with the validated upload.
 
 Then commit catalog.yaml (open a PR) and run sync.
 """
 
 import argparse
 import io
+import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
@@ -33,7 +38,7 @@ from src.schema_registry import inputs
 from src.schema_registry.catalog import parse_catalog
 from src.schema_registry.curate import validate_schema
 from src.schema_registry.pipeline import parse_source
-from src.schema_registry.registry import lookups
+from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
 from src.utils.logger import get_logger
 
@@ -45,6 +50,53 @@ _DATASET_FIELD_KEYS = ("category", "dataset_type", "schema_source", "owner", "st
 
 def input_key(department: str, dataset: str, file_name: str) -> str:
     return f"inputs/{department}/{lookups.slugify(dataset)}/{file_name}"
+
+
+def _archive_submission(
+    storage: ObjectStorage,
+    department: str,
+    dataset: str,
+    source_path: Path,
+    source_bytes: bytes,
+    metadata_path: Path | None,
+    metadata_bytes: bytes | None,
+) -> list[str]:
+    archive_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + f"_{uuid4().hex[:8]}"
+    dataset_slug = lookups.slugify(dataset)
+    prefix = paths.add_submission_prefix(department, dataset_slug, archive_id)
+    source_key = f"{prefix}/source{source_path.suffix}"
+    source_digest = inputs.archive(storage, source_key, source_bytes)
+    manifest = {
+        "department": department,
+        "dataset": dataset,
+        "source": {"filename": source_path.name, "key": source_key, "sha256": source_digest},
+        "metadata": None,
+    }
+    logger.info(f"Archived add source -> {source_key} (sha256 {source_digest[:12]}...)")
+    changes = [
+        f"uploaded raw archive source {source_path.name} -> {source_key} "
+        f"(sha256 {source_digest[:12]}...)"
+    ]
+
+    if metadata_path is not None:
+        metadata_manifest = {"filename": metadata_path.name, "available": metadata_bytes is not None}
+        if metadata_bytes is not None:
+            metadata_key = f"{prefix}/metadata{metadata_path.suffix}"
+            metadata_digest = inputs.archive(storage, metadata_key, metadata_bytes)
+            logger.info(f"Archived add metadata -> {metadata_key} (sha256 {metadata_digest[:12]}...)")
+            changes.append(
+                f"uploaded raw archive metadata {metadata_path.name} -> {metadata_key} "
+                f"(sha256 {metadata_digest[:12]}...)"
+            )
+            metadata_manifest.update({"key": metadata_key, "sha256": metadata_digest})
+        manifest["metadata"] = metadata_manifest
+
+    manifest_key = f"{prefix}/manifest.json"
+    manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    digest = inputs.archive(storage, manifest_key, manifest_bytes)
+    logger.info(f"Archived add manifest -> {manifest_key} (sha256 {digest[:12]}...)")
+    changes.append(f"uploaded raw archive manifest -> {manifest_key} (sha256 {digest[:12]}...)")
+    return changes
 
 
 def guess_format(path: str) -> str:
@@ -147,9 +199,12 @@ def add(
     schema: str | None = None,
     metadata_file: str | None = None,
 ) -> list[str]:
-    """Upload `file` (and `metadata_file`) and update catalog.yaml. The
-    catalog change is worked out and checked first, so a mistake (unknown
-    department without a name, bad id) uploads nothing."""
+    """Keep the original submission, validate it, then upload it and update catalog.yaml.
+
+    A rejected submission remains in the `intake/add/` archive;
+    rejected files never replace the catalog-referenced `inputs/` objects.
+    Secondary backup runs only after input and catalog validation succeeds.
+    """
 
     if lookups.slugify(department) != department:
         raise ValueError(f"--department must be lowercase letters, digits and _ (try '{lookups.slugify(department)}')")
@@ -158,11 +213,14 @@ def add(
         raise FileNotFoundError(f"No such file: {file} -- check the path and file name (run the command from data_services/)")
     source_bytes = source_path.read_bytes()
     metadata_path = Path(metadata_file) if metadata_file else None
-    if metadata_path and not metadata_path.is_file():
+    metadata_bytes = metadata_path.read_bytes() if metadata_path and metadata_path.is_file() else None
+    archived_changes = _archive_submission(
+        storage, department, dataset, source_path, source_bytes, metadata_path, metadata_bytes,
+    )
+    if metadata_path and metadata_bytes is None:
         raise FileNotFoundError(f"No such metadata file: {metadata_file}")
     if metadata_path and metadata_path.name == source_path.name:
         raise ValueError("Source and metadata files must have different file names; they share one storage folder.")
-    metadata_bytes = metadata_path.read_bytes() if metadata_path else None
 
     if table:
         # Same parse + check sync runs, so a bad file is refused here and
@@ -185,6 +243,14 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+    elif not table:
+        from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
+
+        parse_field_dictionary_text(
+            inputs.decode(source_bytes),
+            label=file,
+            require_mandatory_header=True,
+        )
 
     source_key = input_key(department, dataset, Path(file).name)
     metadata_key = input_key(department, dataset, Path(metadata_file).name) if metadata_file else None
@@ -196,6 +262,16 @@ def add(
         file_format=file_format or (guess_format(file) if table else None), schema=schema,
         metadata_ref=f"{inputs.STORAGE_SCHEME}{metadata_key}" if metadata_key else None,
     )
+    changes = archived_changes + changes
+
+    from src.storage.backup import backup_after_run
+
+    if not backup_after_run(storage):
+        raise RuntimeError(
+            "The raw submission is archived in primary storage, but its secondary backup failed. "
+            "Validation passed, but catalog/input updates were stopped; run "
+            "`python3 -m src.storage.backup copy`, then retry the add."
+        )
 
     uploads = [(source_path, source_key, source_bytes)]
     if metadata_path and metadata_key and metadata_bytes is not None:

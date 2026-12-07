@@ -120,7 +120,11 @@ _REQUIRED_HEADERS = ("Dataset Name", "Dataset Field")
 _HINDI_NAME_HEADERS = {"name_hindi", "hindi_name"}
 
 
-def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, dict]:
+def parse_field_dictionary_text(
+    text: str,
+    label: str = "<text>",
+    require_mandatory_header: bool = False,
+) -> dict[str, dict]:
     """Parse a multi-table Field Dictionary CSV (columns: Dataset Name,
     Dataset Field, Data Description, Format, Mandatory (Y/N),
     Personal Data (Y/N),     optional tag/Unit/Classification, ...) into one entry per distinct
@@ -146,7 +150,10 @@ def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, d
     tables: dict[str, dict] = {}
 
     reader = csv.DictReader(io.StringIO(text))
-    missing = [header for header in _REQUIRED_HEADERS if header not in (reader.fieldnames or [])]
+    required_headers = list(_REQUIRED_HEADERS)
+    if require_mandatory_header:
+        required_headers.append("Mandatory (Y/N)")
+    missing = [header for header in required_headers if header not in (reader.fieldnames or [])]
     if missing:
         logger.error(f"field_dictionary_parser: missing required column(s) {missing}")
         raise ValueError(
