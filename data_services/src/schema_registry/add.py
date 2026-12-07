@@ -153,20 +153,28 @@ def add(
 
     if lookups.slugify(department) != department:
         raise ValueError(f"--department must be lowercase letters, digits and _ (try '{lookups.slugify(department)}')")
-    if not Path(file).is_file():
+    source_path = Path(file)
+    if not source_path.is_file():
         raise FileNotFoundError(f"No such file: {file} -- check the path and file name (run the command from data_services/)")
+    source_bytes = source_path.read_bytes()
+    metadata_path = Path(metadata_file) if metadata_file else None
+    if metadata_path and not metadata_path.is_file():
+        raise FileNotFoundError(f"No such metadata file: {metadata_file}")
+    if metadata_path and metadata_path.name == source_path.name:
+        raise ValueError("Source and metadata files must have different file names; they share one storage folder.")
+    metadata_bytes = metadata_path.read_bytes() if metadata_path else None
 
     if table:
         # Same parse + check sync runs, so a bad file is refused here and
         # never replaces the good one already in inputs/.
-        text = inputs.decode(Path(file).read_bytes())
+        text = inputs.decode(source_bytes)
         validate_schema(f"{department}.{dataset}.{table}", parse_source(department, table, file_format or guess_format(file), text))
     elif department == "irrigation_dept":
         # This export has no Table Name column values, so validate every
         # group against the reviewed table id (the dataset id here).
         from src.schema_registry.parsers.irrigation_parser import parse_irrigation_field_dictionary
 
-        text = inputs.decode(Path(file).read_bytes())
+        text = inputs.decode(source_bytes)
         parsed = parse_irrigation_field_dictionary(
             text,
             label=file,
@@ -189,11 +197,12 @@ def add(
         metadata_ref=f"{inputs.STORAGE_SCHEME}{metadata_key}" if metadata_key else None,
     )
 
-    for local, key in [(file, source_key), (metadata_file, metadata_key)]:
-        if local:
-            data = Path(local).read_bytes()
-            storage.write_bytes(key, data)
-            changes.insert(0, f"uploaded {local} -> {key} (sha256 {inputs.sha256(data)[:12]}...)")
+    uploads = [(source_path, source_key, source_bytes)]
+    if metadata_path and metadata_key and metadata_bytes is not None:
+        uploads.append((metadata_path, metadata_key, metadata_bytes))
+    for local, key, data in uploads:
+        storage.write_bytes(key, data)
+        changes.insert(0, f"uploaded {local} -> {key} (sha256 {inputs.sha256(data)[:12]}...)")
 
     if new_text != (catalog_path.read_text(encoding="utf-8") if catalog_path.exists() else ""):
         catalog_path.write_text(new_text, encoding="utf-8")

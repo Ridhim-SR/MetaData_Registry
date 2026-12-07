@@ -88,6 +88,22 @@ def _published_tables(client):
     return sorted(from_bulk + from_single)
 
 
+def _published_column_names(client):
+    requests = [
+        request
+        for call in client.bulk_create_or_update_tables.call_args_list
+        for request in call.args[0].tables
+    ]
+    requests.extend(
+        call.args[0] for call in client.create_or_update.call_args_list
+        if getattr(call.args[0], "columns", None) is not None
+    )
+    return {
+        _unwrap(request.name): [_unwrap(column.name) for column in request.columns]
+        for request in requests
+    }
+
+
 @pytest.fixture
 def storage(tmp_path):
     s = LocalObjectStorage(tmp_path / "storage")
@@ -131,6 +147,37 @@ def test_second_sync_changes_nothing_in_storage_but_still_publishes(storage):
     assert {o.ingest for o in outcomes.values()} == {"unchanged"}
     assert storage.list("department/") == files_before
     assert _published_tables(client) == ["tenders", "works"]
+
+
+def test_adding_dataset_keeps_existing_openmetadata_tables_and_columns(storage):
+    client = _fake_client()
+    initial = parse_catalog(_CATALOG)
+    sync(storage, initial, client=client)
+    old_columns = _published_column_names(client)
+
+    storage.write_bytes("inputs/pwd/sitemst.txt", b"site_id integer NOT NULL")
+    expanded_catalog = parse_catalog(
+        _CATALOG.replace(
+            "          tenders:\n            source: storage:inputs/pwd/tenders.txt\n",
+            "          tenders:\n            source: storage:inputs/pwd/tenders.txt\n"
+            "      sitemst:\n"
+            "        tables:\n"
+            "          SiteMSt:\n"
+            "            source: storage:inputs/pwd/sitemst.txt\n"
+            "            schema: dbo\n",
+        )
+    )
+
+    outcomes = _by_table(sync(storage, expanded_catalog, client=client))
+    new_columns = _published_column_names(client)
+
+    assert outcomes["pwd.vishwakarma.works"].ingest == "unchanged"
+    assert outcomes["pwd.vishwakarma.tenders"].ingest == "unchanged"
+    assert outcomes["pwd.sitemst.sitemst"].ingest == "ingested"
+    assert new_columns["works"] == old_columns["works"]
+    assert new_columns["tenders"] == old_columns["tenders"]
+    assert set(_published_tables(client)) == {"SiteMSt", "tenders", "works"}
+    client.delete.assert_not_called()
 
 
 def test_reclassify_reingests_unchanged_files(storage):

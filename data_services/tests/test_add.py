@@ -2,6 +2,7 @@ import pytest
 
 from src.schema_registry.add import add
 from src.schema_registry.catalog import load_catalog
+from src.schema_registry.registry import lookups
 from src.schema_registry.sync import sync
 from src.storage.local import LocalObjectStorage
 
@@ -124,6 +125,59 @@ def test_added_table_goes_through_sync(setup):
     assert outcomes == {"pwd.vishwakarma.works": "ingested", "pwd.vishwakarma.vishwakarma_t": "ingested"}
 
 
+def test_adding_dataset_and_sync_preserves_existing_pwd_data(setup):
+    storage, catalog, _, tmp_path = setup
+    storage.write_bytes(
+        "inputs/pwd/old_place.txt",
+        b"existing_id integer NOT NULL, existing_label character varying(50)",
+    )
+    sync(storage, load_catalog(catalog))
+
+    old_table_id = "pwd.vishwakarma.vishwakarma_t"
+    old_dataset = lookups.get_dataset(storage, "pwd.vishwakarma")
+    old_table = lookups.get_table(storage, old_table_id)
+    old_snapshot_paths = storage.list("department/pwd/vishwakarma/")
+    old_snapshots = {path: storage.read_bytes(path) for path in old_snapshot_paths}
+
+    ddl = tmp_path / "SiteMSt.txt"
+    ddl.write_text("site_id integer NOT NULL")
+    metadata = tmp_path / "SiteMSt_metadata.csv"
+    metadata.write_text("name,business_description\nsite_id,Site identifier\n")
+    add(
+        storage, catalog, str(ddl), "pwd", "sitemst", table="SiteMSt",
+        schema="dbo", metadata_file=str(metadata),
+    )
+
+    outcomes = {o.table_id: o for o in sync(storage, load_catalog(catalog))}
+
+    assert outcomes[old_table_id].ingest == "unchanged"
+    assert outcomes["pwd.sitemst.sitemst"].ingest == "ingested"
+    assert lookups.get_dataset(storage, "pwd.vishwakarma") == old_dataset
+    assert lookups.get_table(storage, old_table_id) == old_table
+    assert {path: storage.read_bytes(path) for path in old_snapshot_paths} == old_snapshots
+    assert storage.list("department/pwd/vishwakarma/") == old_snapshot_paths
+    curated = storage.read_csv(
+        lookups.latest_curated_snapshot_path(storage, "pwd", "sitemst", "sitemst")
+    )
+    assert curated[0]["business_description"] == "Site identifier"
+
+
+def test_source_and_metadata_cannot_overwrite_the_same_storage_key(setup):
+    storage, catalog, ddl, tmp_path = setup
+    metadata = tmp_path / ddl.name
+    metadata.write_text("name,business_description\nwork_id,Identifier\n")
+    before = catalog.read_text()
+
+    with pytest.raises(ValueError, match="different file names"):
+        add(
+            storage, catalog, str(ddl), "pwd", "vishwakarma",
+            table="works", metadata_file=str(metadata),
+        )
+
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
+
+
 def test_sync_department_filter(setup):
     storage, catalog, ddl, tmp_path = setup
     other = tmp_path / "apps.csv"
@@ -168,3 +222,18 @@ def test_empty_or_broken_file_is_refused_before_upload(setup):
             add(storage, catalog, str(bad), "pwd", "vishwakarma", table="works")
         assert storage.read_bytes("inputs/pwd/vishwakarma/works.txt") == good
         assert catalog.read_text() == before
+
+
+def test_missing_metadata_file_is_refused_before_any_upload(setup):
+    storage, catalog, ddl, tmp_path = setup
+    before = catalog.read_text()
+    missing_metadata = tmp_path / "missing_metadata.csv"
+
+    with pytest.raises(FileNotFoundError, match="No such metadata file"):
+        add(
+            storage, catalog, str(ddl), "pwd", "vishwakarma",
+            table="works", metadata_file=str(missing_metadata),
+        )
+
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
