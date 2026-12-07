@@ -52,13 +52,13 @@ departments:
             metadata: storage:inputs/pwd/vishwakarma/pwd_vishwakarma_full_raw_columns_metadata.csv
       sitemst:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Weekly
-        timeline: 1-Sep-19
-        api_available: no
+        timeline: "01-Sep-19"
+        api_available: "No"
         description: >-
           Contains data of PWD works (sites). Application/system: Chanakya.
           Source table: PWDWMS.dbo.SiteMSt. Unique identifiers: SiteID.
@@ -75,13 +75,13 @@ departments:
             metadata: storage:inputs/pwd/sitemst/sitemst_metadata.csv
       organisationdtls:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Monthly
-        timeline: 2-Sep-19
-        api_available: no
+        timeline: "02-Sep-19"
+        api_available: "No"
         description: >-
           Basic details of businesses registered as contractors.
           Application/system: Chanakya.
@@ -98,13 +98,13 @@ departments:
             metadata: storage:inputs/pwd/organisationdtls/organisationdtls_metadata.csv
       appmst:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Yearly
-        timeline: 3-Sep-19
-        api_available: no
+        timeline: "03-Sep-19"
+        api_available: "No"
         description: >-
           Contractor registration applications and their status.
           Application/system: Chanakya. Source table: PWDWMS.dbo.AppMst.
@@ -122,13 +122,13 @@ departments:
             metadata: storage:inputs/pwd/appmst/appmst_metadata.csv
       billsummary:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Weekly
-        timeline: 4-Sep-19
-        api_available: no
+        timeline: "04-Sep-19"
+        api_available: "No"
         description: >-
           Bill numbers and amounts for running bills of each site.
           Application/system: Chanakya.
@@ -145,13 +145,13 @@ departments:
             metadata: storage:inputs/pwd/billsummary/billsummary_metadata.csv
       plannedworks:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Weekly
-        timeline: 1-Mar-21
-        api_available: no
+        timeline: "01-Mar-21"
+        api_available: "No"
         description: >-
           List of tenders created on site. Application/system: Prahari.
           Source table: PrahariDB.dbo.PlannedWorks. Unique identifiers:
@@ -168,13 +168,13 @@ departments:
             metadata: storage:inputs/pwd/plannedworks/plannedworks_metadata.csv
       technicalbiddetails:
         category:
-        owner:
+        owner: Public Works Department (PWD)
         steward:
-        dataset_type:
-        schema_source:
+        dataset_type: Administrative
+        schema_source: Department Provided
         frequency: Daily
-        timeline: 1-Mar-21
-        api_available: no
+        timeline: "01-Mar-21"
+        api_available: "No"
         description: >-
           Bids submitted for tender. Application/system: Prahari.
           Source table: PrahariDB.dbo.TechnicalBidDetails. Unique identifiers:
