@@ -42,7 +42,19 @@ the UI. If a server is wiped or a new one is set up, **one command rebuilds it**
 | 2. Fill in dataset details, commit `catalog.yaml`, open a PR, merge | git |
 | 3. Store and publish | `python3 -m src.schema_registry.sync` |
 
-The backup runs on its own at the end of steps 1 and 3.
+Before validation, `add` archives the submitted file and optional metadata
+byte-for-byte in primary storage under
+`intake/add/<dept>/<dataset>/<submission-id>/`, with a manifest and SHA-256
+sidecars. It checks the source's required headers/schema (including
+`Mandatory (Y/N)` for standard field dictionaries) while allowing additional
+columns. Only after validation succeeds does it copy the raw archive to the
+configured secondary backup. If validation fails, the primary raw copy
+remains and the catalog-referenced `inputs/` files are not replaced.
+
+If the secondary backup fails, `add` stops before changing the catalog or
+`inputs/`; the primary archive is retained for retry. A successful `add`
+backs up again after uploading the validated inputs. `sync` also backs up its
+changes after it runs.
 
 **Once a month:** `python3 -m src.storage.backup verify` to check the backup is complete.
 
@@ -111,7 +123,7 @@ catalog.yaml (in git) ───────────────────�
 - **`catalog.yaml`** lists what should be in OpenMetadata and which file each table comes from. It's in git, so every change is reviewed.
 - **`add`** uploads a file and writes its entry in `catalog.yaml`.
 - **`sync`** makes Wasabi and OpenMetadata match `catalog.yaml`. Running it twice changes nothing.
-- **Every run leaves an audit trail**: the submitted file is copied verbatim to `raw/source/<ts>.<ext>` (with its SHA-256 next to it), the diff goes to `<table>/diffs/<ts>.csv`, and a row lands in `_lookups/runs.csv` — including runs that failed, with the error and how far they got (`publish_status`: `not_attempted` / `unpublished` / `published` / `failed`).
+- **Every run leaves an audit trail**: `add` keeps its original submission under `intake/add/` before validation; `sync` copies the exact source it processed to `raw/source/<ts>__<file>` (with its SHA-256 next to it), writes the diff to `<table>/diffs/<ts>.csv`, and appends a row to `_lookups/runs.csv`.
 
 ---
 
@@ -570,7 +582,7 @@ Three protections, so a mistake, a leaked key, or a lost bucket can't destroy th
 | **Pipeline user** (the key in `.env`) | Can read, write and delete normally, but **never permanently delete**: no erasing old versions, no deleting buckets |
 | **Backup bucket** (another region, `eu-central-1`, with Object Lock) | A second copy. **Nobody can delete** a file in it for 90 days, not even the admin. The newest copy of every file is kept forever |
 
-**It's automatic.** With `WASABI_BACKUP_BUCKET` set in `.env`, every `add` and `sync` copies its new or changed files to the backup at the end. Nothing in the backup is ever deleted. If the copy fails, your data is still saved, the error says so, and the next run catches up.
+**It's automatic.** With `WASABI_BACKUP_BUCKET` set in `.env`, `add` copies the complete raw submission to the backup after required-column/schema validation, then copies validated inputs after a successful add. `sync` copies its changes after it runs. Nothing in the backup is ever deleted. If the raw backup fails, `add` stops before changing the catalog or inputs; the primary archive remains for retry.
 
 ### One-time setup
 

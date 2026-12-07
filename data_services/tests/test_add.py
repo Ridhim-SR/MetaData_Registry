@@ -1,7 +1,10 @@
+import json
+
 import pytest
 
 from src.schema_registry.add import add
 from src.schema_registry.catalog import load_catalog
+from src.schema_registry.registry import lookups
 from src.schema_registry.sync import sync
 from src.storage.local import LocalObjectStorage
 
@@ -38,10 +41,136 @@ def test_new_table_is_uploaded_and_added_to_the_catalog(setup):
     changes = add(storage, catalog, str(ddl), "pwd", "vishwakarma", table="works")
 
     assert storage.read_bytes("inputs/pwd/vishwakarma/works.txt") == ddl.read_bytes()
+    raw_source = next(
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.txt")
+    )
+    assert storage.read_bytes(raw_source) == ddl.read_bytes()
+    assert storage.exists(f"{raw_source}.sha256")
     assert "added table pwd/vishwakarma/works" in changes
     (dept,) = load_catalog(catalog)
     works = next(t for t in dept.datasets[0].tables if t.name == "works")
     assert (works.source, works.format) == ("storage:inputs/pwd/vishwakarma/works.txt", "postgres_ddl")
+
+
+def test_invalid_schema_is_archived_but_not_backed_up(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    before = catalog.read_text()
+    source = tmp_path / "bad_works.txt"
+    source.write_text("work_id unknown_type")
+    metadata = tmp_path / "bad_works_metadata.csv"
+    metadata.write_text("name,business_description\nwork_id,Work identifier\n")
+    backup_calls = []
+
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: backup_calls.append(True) or True)
+
+    with pytest.raises(ValueError, match="schema rejected"):
+        add(
+            storage, catalog, str(source), "pwd", "vishwakarma",
+            table="works", metadata_file=str(metadata),
+        )
+
+    archived = storage.list("intake/add/pwd/vishwakarma/")
+    raw_source = next(key for key in archived if key.replace("\\", "/").endswith("/source.txt"))
+    raw_metadata = next(key for key in archived if key.replace("\\", "/").endswith("/metadata.csv"))
+    manifest_path = next(key for key in archived if key.replace("\\", "/").endswith("/manifest.json"))
+    manifest = json.loads(storage.read_bytes(manifest_path))
+    assert storage.read_bytes(raw_source) == source.read_bytes()
+    assert storage.read_bytes(raw_metadata) == metadata.read_bytes()
+    assert manifest["source"]["filename"] == source.name
+    assert manifest["metadata"]["filename"] == metadata.name
+    assert storage.exists(f"{raw_source}.sha256")
+    assert storage.exists(f"{raw_metadata}.sha256")
+    assert backup_calls == []
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
+
+
+def test_missing_required_csv_headers_are_archived_but_not_backed_up(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    before = catalog.read_text()
+    source = tmp_path / "incomplete.csv"
+    source.write_text("column_name,extra_future_field\nid,keep me\n")
+    backup_calls = []
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: backup_calls.append(True) or True)
+
+    with pytest.raises(ValueError, match="missing required field"):
+        add(storage, catalog, str(source), "pwd", "vishwakarma", table="works")
+
+    archived_sources = [
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    ]
+    assert len(archived_sources) == 1
+    assert storage.read_bytes(archived_sources[0]) == source.read_bytes()
+    assert backup_calls == []
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
+
+
+def test_missing_field_dictionary_headers_are_archived_but_not_backed_up(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    before = catalog.read_text()
+    source = tmp_path / "incomplete_dictionary.csv"
+    source.write_text("name,data_type\nid,integer\n")
+    backup_calls = []
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: backup_calls.append(True) or True)
+
+    with pytest.raises(ValueError, match="missing required column"):
+        add(storage, catalog, str(source), "pwd", "vishwakarma")
+
+    archived_sources = [
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    ]
+    assert len(archived_sources) == 1
+    assert storage.read_bytes(archived_sources[0]) == source.read_bytes()
+    assert backup_calls == []
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
+
+
+def test_missing_mandatory_header_is_archived_but_not_backed_up(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    before = catalog.read_text()
+    source = tmp_path / "missing_mandatory.csv"
+    source.write_text(
+        "Dataset Name,Dataset Field,Format,Data Description,future_column\n"
+        "Tenders,amount,Numeric,Total amount,keep me\n"
+    )
+    backup_calls = []
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: backup_calls.append(True) or True)
+
+    with pytest.raises(ValueError, match=r"Mandatory \(Y/N\)"):
+        add(storage, catalog, str(source), "pwd", "tenders")
+
+    archived_sources = [
+        key for key in storage.list("intake/add/pwd/tenders/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    ]
+    assert len(archived_sources) == 1
+    assert storage.read_bytes(archived_sources[0]) == source.read_bytes()
+    assert backup_calls == []
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
+
+
+def test_backup_failure_keeps_raw_archive_and_stops_add(setup, monkeypatch):
+    storage, catalog, ddl, _ = setup
+    before = catalog.read_text()
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: False)
+
+    with pytest.raises(RuntimeError, match="secondary backup failed"):
+        add(storage, catalog, str(ddl), "pwd", "vishwakarma", table="works")
+
+    archived_sources = [
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.txt")
+    ]
+    assert len(archived_sources) == 1
+    assert storage.read_bytes(archived_sources[0]) == ddl.read_bytes()
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
 
 
 def test_comments_and_existing_entries_are_kept(setup):
@@ -75,7 +204,7 @@ def test_existing_table_is_pointed_at_the_new_upload(setup):
     assert "set source of pwd/vishwakarma/vishwakarma_T to storage:inputs/pwd/vishwakarma/pwd_vishwakarma_v2.txt" in changes
 
 
-def test_new_department_needs_its_full_name_and_uploads_nothing_without_it(setup):
+def test_new_department_needs_its_full_name_without_replacing_inputs(setup):
     storage, catalog, ddl, tmp_path = setup
     csv_file = tmp_path / "apps.csv"
     csv_file.write_text("name,data_type\napplication_no,text\n")
@@ -91,13 +220,29 @@ def test_new_department_needs_its_full_name_and_uploads_nothing_without_it(setup
     assert sk.datasets[0].tables[0].format == "csv"  # guessed from .csv
 
 
-def test_field_dictionary_and_metadata_files(setup):
+def test_field_dictionary_and_metadata_files(setup, monkeypatch):
     storage, catalog, ddl, tmp_path = setup
     meta = tmp_path / "works_meta.csv"
     meta.write_text("name,business_description\ntotal_cost,Sanctioned cost\n")
     add(storage, catalog, str(ddl), "pwd", "vishwakarma", table="works", metadata_file=str(meta))
     dictionary = tmp_path / "dict.csv"
-    dictionary.write_text("x")
+    dictionary.write_text(
+        "Dataset Name,Dataset Field,Format,Data Description,Mandatory (Y/N),future_column\n"
+        "Tenders,unused_field,Text,Description,Y,retained for later\n"
+    )
+    backup_calls = []
+
+    def backup_after_validation(archived_storage):
+        assert archived_storage is storage
+        assert storage.list("inputs/pwd/tenders/") == []
+        assert any(
+            key.replace("\\", "/").endswith("/manifest.json")
+            for key in storage.list("intake/add/pwd/tenders/")
+        )
+        backup_calls.append(True)
+        return True
+
+    monkeypatch.setattr("src.storage.backup.backup_after_run", backup_after_validation)
     add(storage, catalog, str(dictionary), "pwd", "tenders", department_name=None)
 
     pwd = load_catalog(catalog)[0]
@@ -105,6 +250,12 @@ def test_field_dictionary_and_metadata_files(setup):
     assert works.metadata == "storage:inputs/pwd/vishwakarma/works_meta.csv"
     assert storage.exists("inputs/pwd/vishwakarma/works_meta.csv")
     assert next(d for d in pwd.datasets if d.name == "tenders").field_dictionary == "storage:inputs/pwd/tenders/dict.csv"
+    raw_dictionary = next(
+        key for key in storage.list("intake/add/pwd/tenders/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    )
+    assert storage.read_bytes(raw_dictionary) == dictionary.read_bytes()
+    assert backup_calls == [True]
 
 
 @pytest.mark.parametrize("bad_department", ["PWD", "pwd dept"])
@@ -122,6 +273,59 @@ def test_added_table_goes_through_sync(setup):
     outcomes = {o.table_id: o.ingest for o in sync(storage, load_catalog(catalog))}
 
     assert outcomes == {"pwd.vishwakarma.works": "ingested", "pwd.vishwakarma.vishwakarma_t": "ingested"}
+
+
+def test_adding_dataset_and_sync_preserves_existing_pwd_data(setup):
+    storage, catalog, _, tmp_path = setup
+    storage.write_bytes(
+        "inputs/pwd/old_place.txt",
+        b"existing_id integer NOT NULL, existing_label character varying(50)",
+    )
+    sync(storage, load_catalog(catalog))
+
+    old_table_id = "pwd.vishwakarma.vishwakarma_t"
+    old_dataset = lookups.get_dataset(storage, "pwd.vishwakarma")
+    old_table = lookups.get_table(storage, old_table_id)
+    old_snapshot_paths = storage.list("department/pwd/vishwakarma/")
+    old_snapshots = {path: storage.read_bytes(path) for path in old_snapshot_paths}
+
+    ddl = tmp_path / "SiteMSt.txt"
+    ddl.write_text("site_id integer NOT NULL")
+    metadata = tmp_path / "SiteMSt_metadata.csv"
+    metadata.write_text("name,business_description\nsite_id,Site identifier\n")
+    add(
+        storage, catalog, str(ddl), "pwd", "sitemst", table="SiteMSt",
+        schema="dbo", metadata_file=str(metadata),
+    )
+
+    outcomes = {o.table_id: o for o in sync(storage, load_catalog(catalog))}
+
+    assert outcomes[old_table_id].ingest == "unchanged"
+    assert outcomes["pwd.sitemst.sitemst"].ingest == "ingested"
+    assert lookups.get_dataset(storage, "pwd.vishwakarma") == old_dataset
+    assert lookups.get_table(storage, old_table_id) == old_table
+    assert {path: storage.read_bytes(path) for path in old_snapshot_paths} == old_snapshots
+    assert storage.list("department/pwd/vishwakarma/") == old_snapshot_paths
+    curated = storage.read_csv(
+        lookups.latest_curated_snapshot_path(storage, "pwd", "sitemst", "sitemst")
+    )
+    assert curated[0]["business_description"] == "Site identifier"
+
+
+def test_source_and_metadata_cannot_overwrite_the_same_storage_key(setup):
+    storage, catalog, ddl, tmp_path = setup
+    metadata = tmp_path / ddl.name
+    metadata.write_text("name,business_description\nwork_id,Identifier\n")
+    before = catalog.read_text()
+
+    with pytest.raises(ValueError, match="different file names"):
+        add(
+            storage, catalog, str(ddl), "pwd", "vishwakarma",
+            table="works", metadata_file=str(metadata),
+        )
+
+    assert storage.list("inputs/") == []
+    assert catalog.read_text() == before
 
 
 def test_sync_department_filter(setup):
@@ -155,7 +359,7 @@ def test_header_comments_kept_when_catalog_has_no_departments_yet():
     assert parse_catalog(new)[0].id == "pwd"
 
 
-def test_empty_or_broken_file_is_refused_before_upload(setup):
+def test_empty_or_broken_file_is_refused_before_input_upload(setup):
     storage, catalog, ddl, tmp_path = setup
     add(storage, catalog, str(ddl), "pwd", "vishwakarma", table="works")
     good = storage.read_bytes("inputs/pwd/vishwakarma/works.txt")
@@ -168,3 +372,24 @@ def test_empty_or_broken_file_is_refused_before_upload(setup):
             add(storage, catalog, str(bad), "pwd", "vishwakarma", table="works")
         assert storage.read_bytes("inputs/pwd/vishwakarma/works.txt") == good
         assert catalog.read_text() == before
+
+
+def test_missing_metadata_file_archives_source_but_refuses_input_upload(setup):
+    storage, catalog, ddl, tmp_path = setup
+    before = catalog.read_text()
+    missing_metadata = tmp_path / "missing_metadata.csv"
+
+    with pytest.raises(FileNotFoundError, match="No such metadata file"):
+        add(
+            storage, catalog, str(ddl), "pwd", "vishwakarma",
+            table="works", metadata_file=str(missing_metadata),
+        )
+
+    assert storage.list("inputs/") == []
+    archived_sources = [
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.txt")
+    ]
+    assert len(archived_sources) == 1
+    assert storage.read_bytes(archived_sources[0]) == ddl.read_bytes()
+    assert catalog.read_text() == before
