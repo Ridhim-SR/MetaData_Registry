@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getDataset, requestAccess, type DatasetCard, type DatasetInfo } from "../api/registry";
+import { getDataset, requestAccess, tableDisplayName, type DatasetCard, type DatasetInfo } from "../api/registry";
 import { displayName } from "../api/auth";
 import {
   catLabel,
@@ -196,6 +196,7 @@ export function DatasetDetailPage() {
                     key={t.id}
                     dataset={query.data.dataset}
                     name={t.name}
+                    label={tableDisplayName(t)}
                     columnCount={t.columns?.length ?? 0}
                   />
                 ))}
@@ -316,10 +317,14 @@ function DatasetFact({ label, value }: { label: string; value: string | null | u
 function TableCard({
   dataset,
   name,
+  label,
   columnCount,
 }: {
   dataset: string;
+  /** Raw table name: used in the URL. */
   name: string;
+  /** Shown to the user: displayName, falling back to name. */
+  label: string;
   columnCount: number;
 }) {
   const navigate = useNavigate();
@@ -328,7 +333,7 @@ function TableCard({
     <div
       role="link"
       tabIndex={0}
-      aria-label={t("openTable", { name })}
+      aria-label={t("openTable", { name: label || name })}
       className="p-4"
       style={{
         border: "1px solid var(--border)",
@@ -351,7 +356,7 @@ function TableCard({
       }}
     >
       <div className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1rem" }}>
-        {humanizeRaw(name) || t("notProvided")}
+        {humanizeRaw(label || name) || t("notProvided")}
       </div>
       <div className="mt-3" style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>
         {t(columnCount === 1 ? "colCountOne" : "colCountOther", { count: columnCount })}

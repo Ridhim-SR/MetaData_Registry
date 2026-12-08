@@ -85,6 +85,13 @@ export interface RegistryTable {
   facts?: TableFacts | null;
 }
 
+/** Name to show for a table: its displayName when set, else its raw name. */
+export function tableDisplayName(
+  table: { name?: string | null; displayName?: string | null } | null | undefined,
+): string {
+  return table?.displayName?.trim() || table?.name || "";
+}
+
 /** Table facts with dataset inheritance already applied by the backend. */
 export interface TableFacts {
   owner?: string | null;
