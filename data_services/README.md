@@ -351,6 +351,7 @@ If it says *"catalog.yaml already up to date"*, skip to step 4.
 For a new dataset, `add` leaves these blank. Fill in what you know in `catalog.yaml`:
 ```yaml
       vishwakarma:
+        display_name: "Application/system name"
         category: CAT-3            # CAT-1 | CAT-2 | CAT-3 | CAT-4
         owner: PWD IT Cell
         steward: PWD data steward
@@ -488,6 +489,7 @@ They come from a metadata file: `add … --metadata <file>`, then `sync`.
 ### Dataset details (category, owner, steward, frequency, timeline, api_available, description)
 
 Edit them in `catalog.yaml` → PR → merge → `sync`. No new file or `add` needed.
+- Set dataset `display_name` to the application/system name and table `display_name` to the inventory's dataset name. The catalog keys and table names remain stable IDs used by storage and table references.
 - **Deleting a value in `catalog.yaml` clears it** in OpenMetadata. The catalog is the truth — but read [Blank fields in `catalog.yaml` are cleared, not kept](#blank-fields-in-catalogyaml-are-cleared-not-kept) first: a blank also wipes a value that only exists in storage.
 - **`category` is optional.** Leave it blank until the governance meeting answers: a blank value just means the Database entity carries no CAT tag. When it is set, only `CAT-1`..`CAT-4` are accepted — an unknown value is rejected rather than published as a new tag.
 - **`category` must be at least as high as the most sensitive column** (e.g. not CAT-1 when a phone-number column is CAT-3), or publishing is refused. Only if those columns are removed before sharing, add `allow_category_below_columns: true` to the dataset.

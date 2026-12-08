@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import requests
+from metadata.generated.schema.entity.data.database import Database
 from metadata.generated.schema.entity.data.table import DataType, Table
 from metadata.ingestion.ometa.client import APIError
 
@@ -154,6 +155,11 @@ def _last_patch_body(client, path_prefix: str) -> dict:
 
 def test_publish_table_builds_full_entity_chain(tmp_path):
     storage = _ingested_storage(tmp_path)
+    lookups.set_table_display_name(storage, "pwd.vishwakarma.tbd_confirm_with_pwd", "Test Table")
+    lookups.set_dataset_fields(
+        storage, "pwd.vishwakarma", "pwd", "vishwakarma",
+        {"display_name": "Chanakya - Test Dataset"},
+    )
     client = _fake_client()
 
     result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
@@ -181,8 +187,10 @@ def test_publish_table_builds_full_entity_chain(tmp_path):
     assert _unwrap(service_request.name) == "pwd"  # service defaults to department_id
     assert _unwrap(service_request.description) is None
     assert _unwrap(database_request.name) == "vishwakarma"  # database == dataset slug
+    assert _unwrap(database_request.displayName) == "Chanakya - Test Dataset"
     assert _unwrap(schema_request.name) == "public"  # schema_name from tables.csv
     assert _unwrap(table_request.name) == "TBD_confirm_with_pwd"
+    assert _unwrap(table_request.displayName) == "Test Table"
     columns = {_unwrap(c.name): c for c in table_request.columns}
     assert list(columns) == ["sno", "firm_name", "total_cost"]
     # The PUT carries only the non-MDSF tags: OpenMetadata merges the
@@ -202,6 +210,8 @@ def test_publish_table_builds_full_entity_chain(tmp_path):
         ["FieldTag.Firm/Contractor-Identifier", "MDSF.PII"],
         ["FieldTag.Financial", "MDSF.Financial"],
     ]
+    assert "/displayName" not in _last_patch_body(client, "/databases/")
+    assert _last_patch_body(client, "/tables/")["/displayName"] == "Test Table"
 
 
 def test_publish_tables_batches_requests_and_preserves_per_table_results(tmp_path):
@@ -1164,6 +1174,162 @@ def test_unit_reaches_extra_metadata_without_changing_the_display_type():
 
 _DENIED = Exception("Principal: CatalogPrincipal{name='ingestion-bot'} operation EditDisplayName denied by role "
                     "IngestionBotRole, policy DefaultBotPolicy, rule DisplayName-Deny")
+
+
+def test_existing_database_with_matching_display_name_is_not_edited(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    lookups.set_dataset_fields(
+        storage, "pwd.vishwakarma", "pwd", "vishwakarma",
+        {"display_name": "Chanakya - Test Dataset"},
+    )
+    client = _fake_client()
+
+    def get_by_name(entity, fqn, fields=None):
+        if entity is Database and fqn == "pwd.vishwakarma":
+            return SimpleNamespace(id="pwd.vishwakarma", displayName="Chanakya - Test Dataset")
+        raise Exception("Entity not found")
+
+    client.get_by_name.side_effect = get_by_name
+
+    result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert result["column_count"] == 3
+    database_request = next(
+        call.args[0] for call in client.create_or_update.call_args_list
+        if type(call.args[0]).__name__ == "CreateDatabaseRequest"
+    )
+    assert database_request.displayName is None
+    assert "/displayName" not in _last_patch_body(client, "/databases/")
+
+
+def test_denied_database_display_name_edit_does_not_block_table_publish(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    lookups.set_dataset_fields(
+        storage, "pwd.vishwakarma", "pwd", "vishwakarma",
+        {"display_name": "Chanakya - Test Dataset"},
+    )
+    client = _fake_client()
+
+    def get_by_name(entity, fqn, fields=None):
+        if entity is Database and fqn == "pwd.vishwakarma":
+            return SimpleNamespace(id="pwd.vishwakarma", displayName="Old Dataset Name")
+        raise Exception("Entity not found")
+
+    def patch(path, data):
+        operations = json.loads(data)
+        if path.startswith("/databases/") and any(op["path"] == "/displayName" for op in operations):
+            raise _DENIED
+
+    client.get_by_name.side_effect = get_by_name
+    client.client.patch.side_effect = patch
+
+    result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert result["column_count"] == 3
+    database_request = next(
+        call.args[0] for call in client.create_or_update.call_args_list
+        if type(call.args[0]).__name__ == "CreateDatabaseRequest"
+    )
+    assert database_request.displayName is None
+    assert "/displayName" not in _last_patch_body(client, "/databases/")
+
+
+def test_denied_table_display_name_on_create_retries_without_it(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    lookups.set_table_display_name(storage, "pwd.vishwakarma.tbd_confirm_with_pwd", "Test Table")
+    client = _fake_client()
+    real_create_or_update = client.create_or_update.side_effect
+
+    def create_or_update(request):
+        if type(request).__name__ == "CreateTableRequest" and request.displayName:
+            raise _DENIED
+        return real_create_or_update(request)
+
+    client.create_or_update.side_effect = create_or_update
+
+    result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert result["column_count"] == 3
+    table_requests = [
+        call.args[0] for call in client.create_or_update.call_args_list
+        if type(call.args[0]).__name__ == "CreateTableRequest"
+    ]
+    assert len(table_requests) == 2
+    assert table_requests[0].displayName == "Test Table"
+    assert table_requests[1].displayName is None
+    assert "/displayName" not in _last_patch_body(client, "/tables/")
+
+
+def test_denied_table_display_name_patch_retries_other_fields(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    lookups.set_table_display_name(storage, "pwd.vishwakarma.tbd_confirm_with_pwd", "Test Table")
+    client = _fake_client()
+
+    def patch(path, data):
+        operations = json.loads(data)
+        if path.startswith("/tables/") and any(op["path"] == "/displayName" for op in operations):
+            raise _DENIED
+
+    client.client.patch.side_effect = patch
+
+    result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert result["column_count"] == 3
+    table_patches = [
+        json.loads(call.kwargs["data"])
+        for call in client.client.patch.call_args_list
+        if call.kwargs["path"].startswith("/tables/")
+    ]
+    assert len(table_patches) == 2
+    assert any(op["path"] == "/displayName" for op in table_patches[0])
+    assert all(op["path"] != "/displayName" for op in table_patches[1])
+
+
+@pytest.mark.parametrize("raise_request_error", [False, True])
+def test_bulk_publish_retries_without_denied_table_display_name(tmp_path, raise_request_error):
+    storage = _ingested_storage(tmp_path)
+    table_id = "pwd.vishwakarma.tbd_confirm_with_pwd"
+    lookups.set_table_display_name(storage, table_id, "Test Table")
+    client = _bulk_fake_client()
+    real_bulk_upsert = client.bulk_create_or_update_tables.side_effect
+    attempts = []
+
+    def bulk_upsert(request):
+        attempts.append([table.displayName for table in request.tables])
+        if any(table.displayName for table in request.tables):
+            if raise_request_error:
+                raise _DENIED
+            return SimpleNamespace(
+                successRequest=[],
+                failedRequest=[
+                    SimpleNamespace(
+                        request={
+                            "name": _unwrap(table.name),
+                            "databaseSchema": _unwrap(table.databaseSchema),
+                        },
+                        status=403,
+                        message=str(_DENIED),
+                    )
+                    for table in request.tables
+                ],
+            )
+        return real_bulk_upsert(request)
+
+    client.bulk_create_or_update_tables.side_effect = bulk_upsert
+
+    results = publish_tables(client, storage, [(table_id, False)], max_workers=1)
+
+    assert results[table_id]["status"] == "published"
+    assert len(attempts) == 2
+    assert _unwrap(attempts[0][0]) == "Test Table"
+    assert attempts[1][0] is None
+    table_patches = [
+        json.loads(call.kwargs["data"])
+        for call in client.client.patch.call_args_list
+        if call.kwargs["path"].startswith("/tables/")
+    ]
+    assert table_patches
+    assert all(op["path"] != "/displayName" for op in table_patches[-1])
 
 
 def test_denied_display_name_edit_on_an_existing_service_only_warns(tmp_path):

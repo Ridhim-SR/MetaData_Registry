@@ -71,6 +71,12 @@ def test_dataset_soft_delete_marks_parent_and_children_and_restores_them(tmp_pat
     result = soft_delete(storage, Target("dataset", "pwd.ds"), client=client)
 
     assert result["status"] == "soft_deleted"
+    database_delete = next(
+        call for call in client.delete.call_args_list
+        if call.kwargs["entity"].__name__ == "Database"
+    )
+    assert database_delete.kwargs["recursive"] is True
+    assert database_delete.kwargs.get("hard_delete", False) is False
     assert lookups.get_dataset(storage, "pwd.ds")["deleted"]
     assert lookups.get_table(storage, "pwd.ds.t")["deleted"]
 

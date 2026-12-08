@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from src.schema_registry.catalog import CatalogError, parse_catalog
+from src.schema_registry.catalog import CatalogError, load_catalog, parse_catalog
 
 _VALID = """
 departments:
@@ -9,12 +11,14 @@ departments:
     description: Department overview.
     datasets:
       vishwakarma:
+        display_name: "Chanakya - Site Master"
         category: CAT-3
         owner: PWD IT Cell
         tables:
           vishwakarma_T:
             source: storage:inputs/pwd/v.txt
           works:
+            display_name: Works
             source: storage:inputs/pwd/works.csv
             format: csv
             schema: ops
@@ -28,12 +32,14 @@ def test_valid_catalog_parses():
     assert dept.description == "Department overview."
     (ds,) = dept.datasets
     assert ds.fields["category"] == "CAT-3" and ds.fields["owner"] == "PWD IT Cell"
+    assert ds.fields["display_name"] == "Chanakya - Site Master"
     assert ds.fields["frequency"] == ""
     assert ds.fields["dataset_type"] == ""
     assert ds.fields["schema_source"] == ""
     v, works = ds.tables
     assert (v.format, v.schema, v.metadata) == ("postgres_ddl", "public", None)
     assert (works.format, works.schema, works.metadata) == ("csv", "ops", "storage:inputs/pwd/works_meta.csv")
+    assert works.display_name == "Works"
 
 
 def test_dataset_type_values_parse():
@@ -46,6 +52,22 @@ def test_schema_source_values_parse():
     for value in ("Department Provided", "Public Extraction"):
         (dept,) = parse_catalog(_VALID.replace("owner: PWD IT Cell", f"schema_source: {value}"))
         assert dept.datasets[0].fields["schema_source"] == value
+
+
+def test_pwd_catalog_groups_application_systems_as_datasets_and_inventory_names_as_tables():
+    catalog = load_catalog(Path(__file__).resolve().parents[1] / "catalog.yaml")
+    pwd = next(department for department in catalog if department.id == "pwd")
+    datasets = {dataset.name: dataset for dataset in pwd.datasets}
+
+    assert datasets["chanakya"].fields["display_name"] == "Chanakya"
+    assert {table.display_name for table in datasets["chanakya"].tables} == {
+        "Site Master", "Organisation Details", "Application Master", "Bill Summary",
+    }
+    assert datasets["prahari"].fields["display_name"] == "Prahari"
+    assert {table.display_name for table in datasets["prahari"].tables} == {
+        "Planned Works", "Technical Bid Details",
+    }
+    assert "vishwakarma" in datasets
 
 
 @pytest.mark.parametrize(

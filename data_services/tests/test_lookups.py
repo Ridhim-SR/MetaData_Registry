@@ -50,6 +50,7 @@ def test_upsert_dataset_links_to_department(tmp_path):
         "dataset_id": "pwd.vishwakarma",
         "department_id": "pwd",
         "dataset_name": "vishwakarma",
+        "display_name": "",
         "category": "",
         "api_available": "",
         "owner": "",
@@ -72,6 +73,17 @@ def test_upsert_dataset_carries_dataset_type_forward(tmp_path):
     row = storage.read_csv(lookups.DATASETS_PATH)[0]
     assert row["dataset_type"] == "Administrative"
     assert row["owner"] == "PWD"
+
+
+def test_upsert_dataset_carries_display_name_forward(tmp_path):
+    storage = LocalObjectStorage(tmp_path)
+    lookups.set_dataset_fields(
+        storage, "pwd.site_master", "pwd", "site_master",
+        {"display_name": "Chanakya - Site Master"},
+    )
+    lookups.upsert_dataset(storage, "pwd.site_master", "pwd", "site_master")
+    row = storage.read_csv(lookups.DATASETS_PATH)[0]
+    assert row["display_name"] == "Chanakya - Site Master"
 
 
 def test_upsert_dataset_governance_fields(tmp_path):
@@ -127,6 +139,7 @@ def test_upsert_table_links_to_dataset(tmp_path):
             "dataset_id": "pwd.vishwakarma",
             "table_name": "roads",
             "schema_name": "public",
+            "display_name": "",
             "deleted": "",
         }
     ]
@@ -157,6 +170,15 @@ def test_upsert_updates_existing_row_fields(tmp_path):
     rows = storage.read_csv(lookups.TABLES_PATH)
     assert len(rows) == 1
     assert rows[0]["schema_name"] == "reporting"
+
+
+def test_set_table_display_name_updates_existing_table_without_changing_other_fields(tmp_path):
+    storage = LocalObjectStorage(tmp_path)
+    lookups.upsert_table(storage, "pwd.chanakya.sitemst", "pwd.chanakya", "SiteMSt", "dbo")
+    lookups.set_table_display_name(storage, "pwd.chanakya.sitemst", "Site Master")
+    row = storage.read_csv(lookups.TABLES_PATH)[0]
+    assert row["schema_name"] == "dbo"
+    assert row["display_name"] == "Site Master"
 
 
 def test_upsert_dataset_update_does_not_disturb_other_datasets(tmp_path):
