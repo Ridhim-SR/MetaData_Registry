@@ -34,7 +34,7 @@ export function AccessCTA() {
       <div className="mx-auto w-full max-w-3xl px-4 py-12 text-center sm:px-6">
         {isAuthenticated ? (
           <>
-            <h2 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1.375rem" }}>
+            <h2 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}>
               {hasDepartment ? t("ctaMyDeptTitle") : t("ctaBrowseTitle")}
             </h2>
             <p className="mt-2 text-sm" style={{ color: "var(--text-muted)", fontSize: "0.9375rem" }}>
@@ -53,7 +53,7 @@ export function AccessCTA() {
           </>
         ) : (
           <>
-            <h2 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1.375rem" }}>
+            <h2 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}>
               {t("ctaNeedAccess")}
             </h2>
             <p className="mt-2 text-sm" style={{ color: "var(--text-muted)", fontSize: "0.9375rem" }}>

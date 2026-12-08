@@ -30,7 +30,7 @@ function navLinkStyle({ isActive }: { isActive: boolean }): React.CSSProperties 
     color: "#fff",
     textDecoration: "none",
     fontSize: "1rem",
-    fontWeight: 500,
+    fontWeight: isActive ? 500 : 400,
     padding: "0.6rem 0.9rem",
     borderBottom: isActive ? "3px solid var(--saffron)" : "3px solid transparent",
     display: "inline-block",
@@ -319,7 +319,12 @@ export function RegistryHeader() {
                 to={l.to}
                 onClick={() => setOpen(false)}
                 className="block rounded-md px-3 py-2"
-                style={{ color: "#fff", fontSize: "1rem", textDecoration: "none" }}
+                style={({ isActive }) => ({
+                  color: "#fff",
+                  fontSize: "1rem",
+                  fontWeight: isActive ? 500 : 400,
+                  textDecoration: "none",
+                })}
               >
                 {l.label}
               </NavLink>

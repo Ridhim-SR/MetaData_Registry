@@ -109,7 +109,7 @@ export function CompletenessCard({
               borderRadius: "50%",
               border: "1px solid var(--text-muted)",
               color: "var(--text-muted)",
-              fontSize: "11px",
+              fontSize: "0.6875rem",
               fontWeight: 700,
             }}
           >

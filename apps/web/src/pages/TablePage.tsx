@@ -567,7 +567,7 @@ export function TablePage() {
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <div style={{ border: "0.5px solid var(--border)", borderRadius: 12, background: "var(--bg)", overflow: "hidden" }}>
                 <div style={{ background: "var(--bg-alt)", borderBottom: "1px solid var(--border)", padding: "12px 16px" }}>
-                  <p style={{ color: "var(--text-muted)", fontSize: "12px" }}>{t("parentDataset")}</p>
+                  <p style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>{t("parentDataset")}</p>
                   <Link
                     to={`/datasets/${encodeURIComponent(card.dataset)}`}
                     className="mt-1"
@@ -586,8 +586,8 @@ export function TablePage() {
                 </div>
                 <div style={{ padding: "12px 16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                    <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>{t("tablesInDataset")}</span>
-                    <span style={{ color: "var(--text-muted)", fontSize: "12px" }}>{card.table_count}</span>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>{t("tablesInDataset")}</span>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>{card.table_count}</span>
                   </div>
                   {sidebarTables.length > 0 && (
                     <ul className="mt-2" style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
@@ -614,7 +614,7 @@ export function TablePage() {
                             </span>
                             <span
                               style={{
-                                fontSize: "11px",
+                                fontSize: "0.875rem",
                                 fontWeight: 600,
                                 borderRadius: 999,
                                 padding: "0.1rem 0.55rem",
