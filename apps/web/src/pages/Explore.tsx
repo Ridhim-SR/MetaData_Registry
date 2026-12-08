@@ -371,7 +371,7 @@ export function ExplorePage() {
 
   return (
     <div className="page-container mx-auto w-full px-4 py-8 pb-12 sm:px-6 lg:px-8" style={{ maxWidth: 1360 }}>
-      <h1 className="font-bold" style={{ color: "var(--navy-900)", fontSize: "1.75rem" }}>
+      <h1 className="font-bold" style={{ color: "var(--navy-900)", fontSize: "clamp(2rem, 4vw, 2.5rem)", lineHeight: 1.2 }}>
         {t("exploreTitle")}
       </h1>
       <p className="mt-1 text-sm" style={{ color: "var(--text-muted)", fontSize: "0.9375rem" }}>

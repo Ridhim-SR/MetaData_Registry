@@ -11,6 +11,8 @@
     "serve": "serve -s dist"
   },
   "dependencies": {
+    "@fontsource/noto-sans-devanagari": "^5.3.2",
+    "@fontsource/roboto": "^5.3.1",
     "@tanstack/react-query": "^5.80.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

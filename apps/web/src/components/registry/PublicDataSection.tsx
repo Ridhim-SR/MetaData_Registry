@@ -44,7 +44,7 @@ export function PublicDataSection() {
             className="gap-3"
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
           >
-            <h2 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1.375rem" }}>
+            <h2 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}>
               {heading}
             </h2>
             <Link

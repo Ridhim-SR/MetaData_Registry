@@ -40,7 +40,7 @@ export function Hero() {
       <div className="mx-auto w-full max-w-3xl px-4 py-8 text-center sm:px-6 sm:py-10">
         <h1
           className="font-bold tracking-tight"
-          style={{ color: "var(--navy-900)", fontSize: "2rem", lineHeight: 1.25 }}
+          style={{ color: "var(--navy-900)", fontSize: "2.5rem", lineHeight: 1.2 }}
         >
           {t("heroTitle")}
         </h1>
