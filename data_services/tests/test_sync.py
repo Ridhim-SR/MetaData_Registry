@@ -1,7 +1,9 @@
 import threading
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from metadata.generated.schema.entity.data.table import Table
 
 import src.schema_registry.sync as sync_module
 from src.schema_registry.catalog import parse_catalog
@@ -31,7 +33,12 @@ departments:
 
 def _fake_client():
     client = MagicMock()
-    client.get_by_name.side_effect = Exception("Entity not found")
+    persisted = {}
+
+    def _get_by_name(entity, fqn, fields=None):
+        if entity is Table and fqn in persisted:
+            return persisted[fqn]
+        raise Exception("Entity not found")
 
     def _create_or_update(request):
         entity = MagicMock()
@@ -43,15 +50,58 @@ def _fake_client():
         entity.columns = getattr(request, "columns", None)
         return entity
 
+    def _bulk_upsert(bulk_request):
+        successes = []
+        for request in bulk_request.tables:
+            name = _unwrap(request.name)
+            schema = _unwrap(request.databaseSchema)
+            fqn = f"{schema}.{name}"
+            entity = MagicMock()
+            entity.fullyQualifiedName = fqn
+            entity.id = fqn
+            entity.name = name
+            entity.columns = request.columns
+            persisted[fqn] = entity
+            # A successful row's `request` is the persisted entity's own fqn
+            # as a plain string -- matches a live OpenMetadata 2.0.2 instance,
+            # not an echo of the submitted request (see publish.py's
+            # _bulk_response_fqn and the bulk-publish checkpoint in README.md).
+            successes.append(SimpleNamespace(request=fqn, status=200, message=None))
+        return SimpleNamespace(successRequest=successes, failedRequest=[])
+
+    client.get_by_name.side_effect = _get_by_name
     client.create_or_update.side_effect = _create_or_update
+    client.bulk_create_or_update_tables.side_effect = _bulk_upsert
     return client
 
 
 def _published_tables(client):
-    return sorted(
+    from_bulk = [
+        _unwrap(request.name)
+        for call in client.bulk_create_or_update_tables.call_args_list
+        for request in call.args[0].tables
+    ]
+    from_single = [
         _unwrap(c.args[0].name) for c in client.create_or_update.call_args_list
         if getattr(c.args[0], "columns", None) is not None
+    ]
+    return sorted(from_bulk + from_single)
+
+
+def _published_column_names(client):
+    requests = [
+        request
+        for call in client.bulk_create_or_update_tables.call_args_list
+        for request in call.args[0].tables
+    ]
+    requests.extend(
+        call.args[0] for call in client.create_or_update.call_args_list
+        if getattr(call.args[0], "columns", None) is not None
     )
+    return {
+        _unwrap(request.name): [_unwrap(column.name) for column in request.columns]
+        for request in requests
+    }
 
 
 @pytest.fixture
@@ -97,6 +147,37 @@ def test_second_sync_changes_nothing_in_storage_but_still_publishes(storage):
     assert {o.ingest for o in outcomes.values()} == {"unchanged"}
     assert storage.list("department/") == files_before
     assert _published_tables(client) == ["tenders", "works"]
+
+
+def test_adding_dataset_keeps_existing_openmetadata_tables_and_columns(storage):
+    client = _fake_client()
+    initial = parse_catalog(_CATALOG)
+    sync(storage, initial, client=client)
+    old_columns = _published_column_names(client)
+
+    storage.write_bytes("inputs/pwd/sitemst.txt", b"site_id integer NOT NULL")
+    expanded_catalog = parse_catalog(
+        _CATALOG.replace(
+            "          tenders:\n            source: storage:inputs/pwd/tenders.txt\n",
+            "          tenders:\n            source: storage:inputs/pwd/tenders.txt\n"
+            "      sitemst:\n"
+            "        tables:\n"
+            "          SiteMSt:\n"
+            "            source: storage:inputs/pwd/sitemst.txt\n"
+            "            schema: dbo\n",
+        )
+    )
+
+    outcomes = _by_table(sync(storage, expanded_catalog, client=client))
+    new_columns = _published_column_names(client)
+
+    assert outcomes["pwd.vishwakarma.works"].ingest == "unchanged"
+    assert outcomes["pwd.vishwakarma.tenders"].ingest == "unchanged"
+    assert outcomes["pwd.sitemst.sitemst"].ingest == "ingested"
+    assert new_columns["works"] == old_columns["works"]
+    assert new_columns["tenders"] == old_columns["tenders"]
+    assert set(_published_tables(client)) == {"SiteMSt", "tenders", "works"}
+    client.delete.assert_not_called()
 
 
 def test_reclassify_reingests_unchanged_files(storage):
@@ -267,7 +348,8 @@ def test_field_dictionary_dataset(storage):
     first = sync(storage, catalog, client=client)
     second = sync(storage, catalog, client=_fake_client())
 
-    assert first[0].ingest == "ingested" and "2 table(s)" in first[0].detail
+    assert {o.table_id for o in first} == {"welfare.cmsvy.cmsvy_bride", "welfare.cmsvy.cmsvy_bank"}
+    assert all(o.ingest == "ingested" for o in first)
     assert second[0].ingest == "unchanged"
     assert _published_tables(client) == ["cmsvy_bank", "cmsvy_bride"]
 
@@ -350,10 +432,8 @@ def test_field_dictionary_datasets_run_concurrently_only_in_local_only_mode(stor
     assert {outcome.ingest for outcome in outcomes} == {"ingested"}
 
 
-def test_field_dictionary_ingestion_defaults_to_serial(storage, monkeypatch):
+def test_field_dictionary_ingestion_can_be_forced_serial(storage, monkeypatch):
     _seed_field_dictionary_files(storage)
-    monkeypatch.setenv("ENVIRONMENT", "local")
-    monkeypatch.setenv("LOCAL_ONLY", "1")
     monkeypatch.delenv("SYNC_FIELD_DICTIONARY_WORKERS", raising=False)
     worker_threads = []
     main_thread = threading.get_ident()
@@ -364,23 +444,90 @@ def test_field_dictionary_ingestion_defaults_to_serial(storage, monkeypatch):
 
     monkeypatch.setattr(sync_module, "run_field_dictionary", run_dictionary)
 
-    sync(storage, parse_catalog(_FIELD_DICTIONARY_CATALOG))
+    sync(storage, parse_catalog(_FIELD_DICTIONARY_CATALOG), field_dictionary_workers=1)
 
     assert worker_threads == [main_thread, main_thread]
 
 
-def test_parallel_field_dictionary_ingestion_is_refused_outside_local_only(storage, monkeypatch):
+def test_sync_reports_per_table_field_dictionary_failures(storage, monkeypatch):
+    _seed_field_dictionary_files(storage)
+
+    def run_dictionary(**kwargs):
+        return {
+            "water": {"status": "ok", "column_count": 1},
+            "canals": {"status": "failed", "error": "invalid column definition"},
+        }
+
+    monkeypatch.setattr(sync_module, "run_field_dictionary", run_dictionary)
+
+    outcomes = _by_table(sync(storage, parse_catalog(_FIELD_DICTIONARY_CATALOG)))
+
+    assert outcomes["irrigation.water.water"].ingest == "ingested"
+    assert outcomes["irrigation.water.water"].detail == "field dictionary; 1 columns"
+    assert outcomes["irrigation.canals.canals"].ingest == "failed"
+    assert outcomes["irrigation.canals.canals"].detail == "invalid column definition"
+
+
+def test_parallel_field_dictionary_ingestion_is_allowed_outside_local_only(storage, monkeypatch):
+    """The registry's per-path locks make concurrent dictionaries safe on the
+    shared server too -- this used to be gated to ENVIRONMENT=local."""
+
+    _seed_field_dictionary_files(storage)
     monkeypatch.setenv("ENVIRONMENT", "development")
     monkeypatch.setenv("LOCAL_ONLY", "0")
     monkeypatch.setattr(config, "_current_branch", lambda: "main")
+    barrier = threading.Barrier(2)
+    worker_threads = set()
+    thread_lock = threading.Lock()
 
-    with pytest.raises(PermissionError, match="parallel field-dictionary ingestion is local-only"):
-        sync(
-            storage, parse_catalog(_FIELD_DICTIONARY_CATALOG),
-            field_dictionary_workers=2,
-        )
+    def run_dictionary(**kwargs):
+        with thread_lock:
+            worker_threads.add(threading.get_ident())
+        barrier.wait(timeout=5)
+        return {}
 
-    assert not storage.exists(lookups.DEPARTMENTS_PATH)
+    monkeypatch.setattr(sync_module, "run_field_dictionary", run_dictionary)
+
+    outcomes = sync(
+        storage, parse_catalog(_FIELD_DICTIONARY_CATALOG),
+        field_dictionary_workers=2,
+    )
+
+    assert len(worker_threads) == 2
+    assert len(outcomes) == 2
+    assert {outcome.ingest for outcome in outcomes} == {"ingested"}
+
+
+def test_sync_batches_multiple_table_publishes(storage, monkeypatch):
+    """Multiple eligible tables are sent through one bounded bulk publisher."""
+
+    import src.schema_registry.openmetadata.publish as publish_module
+
+    calls = []
+
+    def fake_publish_tables(client, storage_, tables, max_workers=4, **kwargs):
+        jobs = list(tables)
+        calls.append((jobs, max_workers))
+        return {
+            table_id: {"status": "published", "table_id": table_id}
+            for table_id, _ in jobs
+        }
+
+    monkeypatch.setattr(publish_module, "publish_tables", fake_publish_tables)
+
+    outcomes = _by_table(sync(
+        storage, parse_catalog(_CATALOG), client=_fake_client(), publish_workers=2,
+    ))
+
+    assert len(calls) == 1
+    assert {table_id for table_id, _ in calls[0][0]} == {
+        "pwd.vishwakarma.works",
+        "pwd.vishwakarma.tenders",
+    }
+    assert calls[0][1] == 2
+    assert {o.publish for o in outcomes.values()} == {"published"}
+    runs = {r["table_id"]: r for r in storage.read_csv(lookups.RUNS_PATH)}
+    assert {r["publish_status"] for r in runs.values()} == {"published"}
 
 
 def test_publish_outcome_is_recorded_for_unchanged_tables_too(storage):
@@ -394,3 +541,58 @@ def test_publish_outcome_is_recorded_for_unchanged_tables_too(storage):
     sync(storage, parse_catalog(_CATALOG), client=_fake_client())
 
     assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"published"}
+
+
+def test_client_loaded_in_background_publishes_after_ingest(storage):
+    """A real CLI sync loads the OpenMetadata SDK on a background thread;
+    sync() ingests first and only waits for the client at the publish step."""
+
+    from concurrent.futures import Future
+
+    client = _fake_client()
+    future: Future = Future()
+    original = sync_module._ingest_all
+
+    def ingest_then_resolve(*args, **kwargs):
+        assert not future.done()  # ingestion starts before the client exists
+        original(*args, **kwargs)
+        future.set_result(client)  # the "SDK" finishes loading only now
+
+    sync_module._ingest_all = ingest_then_resolve
+    try:
+        outcomes = _by_table(sync(storage, parse_catalog(_CATALOG), client_future=future))
+    finally:
+        sync_module._ingest_all = original
+
+    assert {t: (o.ingest, o.publish) for t, o in outcomes.items()} == {
+        "pwd.vishwakarma.works": ("ingested", "published"),
+        "pwd.vishwakarma.tenders": ("ingested", "published"),
+    }
+    assert _published_tables(client) == ["tenders", "works"]
+    assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"published"}
+
+
+def test_background_client_failure_keeps_storage_and_marks_publish_failed(storage):
+    from concurrent.futures import Future
+
+    future: Future = Future()
+    future.set_exception(RuntimeError("SDK could not connect"))
+
+    outcomes = _by_table(sync(storage, parse_catalog(_CATALOG), client_future=future))
+
+    assert {o.ingest for o in outcomes.values()} == {"ingested"}
+    assert {o.publish for o in outcomes.values()} == {"failed"}
+    assert all("OpenMetadata unavailable" in o.detail for o in outcomes.values())
+    assert lookups.get_table(storage, "pwd.vishwakarma.works") is not None  # storage kept
+    assert {r["publish_status"] for r in storage.read_csv(lookups.RUNS_PATH)} == {"failed"}
+
+
+def test_check_openmetadata_reachable_fails_fast(monkeypatch):
+    import requests
+
+    def _down(*args, **kwargs):
+        raise requests.exceptions.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "get", _down)
+    with pytest.raises(requests.exceptions.ConnectionError, match="isn't reachable"):
+        sync_module._check_openmetadata_reachable("http://localhost:1/api")

@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from src.storage.base import ObjectStorage, rows_to_csv
@@ -44,12 +45,18 @@ class S3ObjectStorage(ObjectStorage):
     ):
         self.bucket = bucket
         self.prefix = prefix.strip("/")
+        # botocore keeps only 10 connections per client by default, which caps
+        # sync's worker pools (8 table + 4 dictionary + publish workers) and
+        # makes extra requests queue for a free socket. S3_MAX_POOL_CONNECTIONS
+        # overrides the size.
+        pool = int(os.environ.get("S3_MAX_POOL_CONNECTIONS", "50"))
         self.client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
             aws_access_key_id=aws_access_key_id,
             aws_secret_access_key=aws_secret_access_key,
             region_name=region_name,
+            config=Config(max_pool_connections=pool),
         )
         self.lock_timeout_seconds = lock_timeout_seconds
         self.lock_ttl_seconds = lock_ttl_seconds
@@ -102,11 +109,17 @@ class S3ObjectStorage(ObjectStorage):
         return list(csv.DictReader(io.StringIO(self.read_bytes(path).decode("utf-8"))))
 
     def write_bytes(self, path: str, data: bytes) -> None:
+        started = time.perf_counter()
         try:
             self.client.put_object(Bucket=self.bucket, Key=self._key(path), Body=data)
         except ClientError as exc:
             self._log_client_error(exc, "write", path)
             raise
+        finally:
+            logger.info(
+                f"Stage timing: stage=s3_write bytes={len(data)} "
+                f"elapsed_ms={(time.perf_counter() - started) * 1000:.1f}"
+            )
 
     def read_bytes(self, path: str) -> bytes:
         try:
@@ -136,6 +149,20 @@ class S3ObjectStorage(ObjectStorage):
             for obj in page.get("Contents", [])
         ]
         return sorted(keys)
+
+    def list_etags(self, prefix: str) -> dict[str, str]:
+        """One paginated LIST (1,000 objects per request) instead of a HEAD +
+        GET per file. ETags come back quoted; for a single-part PUT they are
+        the object's MD5 (see ObjectStorage.list_etags for other shapes)."""
+
+        full_prefix = self._key(prefix)
+        prefix_len = len(self.prefix) + 1 if self.prefix else 0
+        paginator = self.client.get_paginator("list_objects_v2")
+        return {
+            obj["Key"][prefix_len:]: obj.get("ETag", "").strip('"').lower()
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=full_prefix)
+            for obj in page.get("Contents", [])
+        }
 
     def delete_prefix(self, prefix: str) -> int:
         keys = self.list(prefix)

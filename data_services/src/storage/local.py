@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import os
 import tempfile
 import time
@@ -91,6 +92,19 @@ class LocalObjectStorage(ObjectStorage):
             for p in base.rglob("*")
             if p.is_file()
         )
+
+    def list_etags(self, prefix: str) -> dict[str, str]:
+        """MD5 of every file below `prefix`, keyed with forward slashes like
+        the S3 backend, so sync's change check behaves the same locally."""
+
+        base = self._full_path(prefix)
+        if not base.exists():
+            return {}
+        return {
+            p.relative_to(self.root).as_posix(): hashlib.md5(p.read_bytes()).hexdigest()
+            for p in base.rglob("*")
+            if p.is_file()
+        }
 
     def delete_prefix(self, prefix: str) -> int:
         paths = [self._full_path(path) for path in self.list(prefix)]

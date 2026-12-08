@@ -117,12 +117,17 @@ def parse_format(format_text: str) -> tuple[str, int | None]:
 # Columns the file must carry to be a field dictionary at all -- without
 # them there is no grouping key and no field name, i.e. nothing to parse.
 _REQUIRED_HEADERS = ("Dataset Name", "Dataset Field")
+_HINDI_NAME_HEADERS = {"name_hindi", "hindi_name"}
 
 
-def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, dict]:
+def parse_field_dictionary_text(
+    text: str,
+    label: str = "<text>",
+    require_mandatory_header: bool = False,
+) -> dict[str, dict]:
     """Parse a multi-table Field Dictionary CSV (columns: Dataset Name,
     Dataset Field, Data Description, Format, Mandatory (Y/N),
-    Personal Data (Y/N), optional tag/Unit, ...) into one entry per distinct
+    Personal Data (Y/N),     optional tag/Unit/Classification, ...) into one entry per distinct
     "Dataset Name",
     each with the canonical raw-column shape
     (name/data_type/length/scale/nullable/default) plus a business_metadata
@@ -145,13 +150,24 @@ def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, d
     tables: dict[str, dict] = {}
 
     reader = csv.DictReader(io.StringIO(text))
-    missing = [header for header in _REQUIRED_HEADERS if header not in (reader.fieldnames or [])]
+    required_headers = list(_REQUIRED_HEADERS)
+    if require_mandatory_header:
+        required_headers.append("Mandatory (Y/N)")
+    missing = [header for header in required_headers if header not in (reader.fieldnames or [])]
     if missing:
         logger.error(f"field_dictionary_parser: missing required column(s) {missing}")
         raise ValueError(
             f"Field dictionary is missing required column(s) {missing}. "
             f"Headers found: {reader.fieldnames}"
         )
+    normalized_headers = {
+        re.sub(r"[^\w]+", "_", header.strip().lower()).strip("_"): header
+        for header in (reader.fieldnames or [])
+    }
+    hindi_name_header = next(
+        (normalized_headers[name] for name in _HINDI_NAME_HEADERS if name in normalized_headers),
+        None,
+    )
 
     for row in reader:
         table_name = (row.get("Dataset Name") or "").strip()
@@ -189,10 +205,13 @@ def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, d
         # rules, which is what governs access. curate.validate_tag() rejects
         # any tag outside KNOWN_TAGS at ingest rather than silently creating
         # a new one under OpenMetadata's FieldTag classification.
+        classification = (row.get("Classification") or row.get("classification") or "").strip()
         metadata: dict = {
             "business_description": (row.get("Data Description") or "").strip(),
             "tag": (row.get("tag") or "").strip(),
         }
+        if classification:
+            metadata["classification"] = classification
         # An optional `Unit` column (also accepted as "Unit of Measure"/"UOM")
         # answers the field's unit -- INR, %, hectare, ... A blank cell is "not
         # answered", so curate's carry-forward keeps an earlier answer.
@@ -213,6 +232,9 @@ def parse_field_dictionary_text(text: str, label: str = "<text>") -> dict[str, d
                 "default": None,
             }
         )
+        name_hindi = (row.get(hindi_name_header) or "").strip() if hindi_name_header else ""
+        if name_hindi:
+            table["columns"][-1]["name_hindi"] = name_hindi
         table["business_metadata"][field_name] = metadata
 
     for table_name, table in tables.items():
@@ -228,4 +250,3 @@ def parse_field_dictionary(path: str) -> dict[str, dict]:
 
     with open(path, newline="", encoding="utf-8-sig") as f:
         return parse_field_dictionary_text(f.read(), label=str(path))
-

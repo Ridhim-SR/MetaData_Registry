@@ -1,5 +1,6 @@
 import csv
 import io
+import tempfile
 
 import pytest
 
@@ -388,14 +389,16 @@ def test_unknown_explicit_tag_is_rejected():
         parse_irrigation_field_dictionary(_dictionary_text(explicit_tag="made-up"))
 
 
-def test_add_and_local_sync_ingest_the_catalogued_table(tmp_path):
+def test_add_and_local_sync_ingest_the_catalogued_table(tmp_path, request):
     from src.schema_registry.add import add
     from src.schema_registry.catalog import load_catalog
     from src.schema_registry.registry import lookups, paths
     from src.schema_registry.sync import sync
     from src.storage.local import LocalObjectStorage
 
-    storage = LocalObjectStorage(tmp_path / "storage")
+    storage_dir = tempfile.TemporaryDirectory(prefix="sda_sync_")
+    request.addfinalizer(storage_dir.cleanup)
+    storage = LocalObjectStorage(storage_dir.name)
     source = tmp_path / "irrigation.csv"
     source.write_text(_dictionary_text(), encoding="utf-8")
     catalog = tmp_path / "catalog.yaml"
