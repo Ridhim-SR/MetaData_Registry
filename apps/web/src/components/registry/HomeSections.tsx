@@ -84,7 +84,7 @@ export function HomeHero() {
               key={l.label}
               x={2}
               y={l.y > 120 ? l.y + 20 : l.y - 9}
-              style={{ fill: "var(--text-muted)", fontSize: 13 }}
+              style={{ fill: "var(--text-muted)", fontSize: "0.875rem" }}
             >
               {t(l.label)}
             </text>
@@ -94,7 +94,7 @@ export function HomeHero() {
           <g transform="translate(952 106)" style={{ color: "#fff" }}>
             <Icon name="users" size={28} />
           </g>
-          <text x={966} y={170} textAnchor="middle" style={{ fill: "var(--navy-900)", fontSize: 14, fontWeight: 700 }}>
+          <text x={966} y={170} textAnchor="middle" style={{ fill: "var(--navy-900)", fontSize: "0.875rem", fontWeight: 700 }}>
             {t("homeFlowUsers")}
           </text>
 
@@ -102,7 +102,7 @@ export function HomeHero() {
           <rect x={385} y={35} width={230} height={170} rx={10} style={{ fill: "var(--bg)", stroke: "var(--border)" }} />
           <rect x={385} y={35} width={230} height={30} rx={10} style={{ fill: "var(--navy-900)" }} />
           <rect x={385} y={53} width={230} height={12} style={{ fill: "var(--navy-900)" }} />
-          <text x={500} y={55} textAnchor="middle" style={{ fill: "#fff", fontSize: 13, fontWeight: 600 }}>
+          <text x={500} y={55} textAnchor="middle" style={{ fill: "#fff", fontSize: "0.875rem", fontWeight: 700 }}>
             {t("footerSiteName")}
           </text>
           <foreignObject x={397} y={73} width={210} height={126}>
@@ -137,15 +137,15 @@ export function HomeAbout() {
         <div className="lg:col-span-7">
           <h2
             id="home-about-title"
-            className="font-bold"
-            style={{ color: "var(--navy-900)", fontSize: "1.75rem", lineHeight: 1.25 }}
+            className="font-medium"
+            style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}
           >
             {t("footerAbout")}
           </h2>
-          <p className="mt-4" style={{ color: "var(--text)", lineHeight: 1.7 }}>
+          <p className="mt-4" style={{ color: "var(--text)", lineHeight: 1.5 }}>
             {t("aboutRegistryP1")}
           </p>
-          <p className="mt-4" style={{ color: "var(--text)", lineHeight: 1.7 }}>
+          <p className="mt-4" style={{ color: "var(--text)", lineHeight: 1.5 }}>
             {t("aboutRegistryP2")}
           </p>
         </div>
@@ -159,7 +159,7 @@ export function HomeAbout() {
             >
               <IconTile name={p.icon} />
               <div>
-                <h3 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1rem" }}>
+                <h3 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.125rem" }}>
                   {t(p.title)}
                 </h3>
                 <p className="mt-1" style={{ color: "var(--text-muted)", fontSize: "0.9375rem" }}>

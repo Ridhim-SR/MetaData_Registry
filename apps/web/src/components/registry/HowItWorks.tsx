@@ -38,8 +38,8 @@ export function HowItWorks() {
         <div className="mx-auto max-w-4xl text-center">
           <h2
             id="how-it-works-title"
-            className="font-bold"
-            style={{ color: "var(--navy-900)", fontSize: "clamp(1.5rem, 3vw, 2.125rem)", lineHeight: 1.2 }}
+            className="font-medium"
+            style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}
           >
             {t("howHeading")}
           </h2>
@@ -73,7 +73,7 @@ export function HowItWorks() {
                   <span className="sr-only">{t("howStepLabel", { n: i + 1 })}: </span>
                   {i + 1}
                 </span>
-                <h3 className="px-4 font-bold" style={{ color: "var(--navy-900)", fontSize: "1.0625rem", lineHeight: 1.3 }}>
+                <h3 className="px-4 font-medium" style={{ color: "var(--navy-900)", fontSize: "1.125rem", lineHeight: 1.3 }}>
                   {t(s.title)}
                 </h3>
                 <span className="mx-auto mt-4" style={{ color: "var(--blue-700)" }}>
@@ -101,7 +101,7 @@ export function HowItWorks() {
             <Icon name="shieldCheck" size={56} />
           </span>
           <div className="sm:border-l sm:pl-6" style={{ borderColor: "var(--border)" }}>
-            <h3 className="font-bold" style={{ color: "var(--navy-900)", fontSize: "1.25rem" }}>
+            <h3 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.125rem" }}>
               {t("howOurRoleTitle")}
             </h3>
             <p className="mt-1" style={{ color: "var(--text)" }}>
@@ -114,7 +114,7 @@ export function HowItWorks() {
           className="mt-6 grid grid-cols-1 items-center gap-6 p-6 sm:grid-cols-2 lg:grid-cols-5"
           style={{ ...panel, background: "var(--blue-50)" }}
         >
-          <h3 className="font-bold" style={{ color: "var(--navy-900)", fontSize: "1.5rem" }}>
+          <h3 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem" }}>
             {t("howBenefitsTitle")}
           </h3>
           {benefits.map((b) => (

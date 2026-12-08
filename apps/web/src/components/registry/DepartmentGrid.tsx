@@ -69,7 +69,7 @@ export function DepartmentGrid({ compact = false }: { compact?: boolean }) {
             className="gap-3"
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
           >
-            <h2 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1.375rem" }}>
+            <h2 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}>
               {t("topDepartments")}
             </h2>
             {total > 0 && (
@@ -252,7 +252,7 @@ export function DepartmentGrid({ compact = false }: { compact?: boolean }) {
                   <Icon name={iconFor(d)} size={26} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1rem", lineHeight: 1.3 }}>
+                  <span className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.125rem", lineHeight: 1.3 }}>
                     {humanizeRaw(d.display_name)}
                   </span>
                   <span className="mt-1" style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>

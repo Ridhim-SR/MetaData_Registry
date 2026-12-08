@@ -2,6 +2,8 @@ import csv
 import collections
 from pathlib import Path
 
+import pytest
+
 from src.schema_registry.curate import CLASSIFICATION_LEVELS, KNOWN_TAGS
 
 
@@ -26,10 +28,19 @@ _EXPECTED = {
 
 
 def test_pwd_metadata_sidecars_use_approved_tags_and_cover_all_fields():
+    sidecars = {
+        dataset: _DATA_SERVICES / "configs" / "field_dictionaries" / f"{dataset}_metadata.csv"
+        for dataset in _EXPECTED
+    }
+    missing = [path for path in sidecars.values() if not path.is_file()]
+    if len(missing) == len(sidecars):
+        pytest.skip("PWD metadata sidecar CSVs are gitignored and not present")
+    assert not missing, f"Missing PWD metadata sidecars: {', '.join(path.name for path in missing)}"
+
     total_fields = 0
     total_tags = collections.Counter()
     for dataset, (field_count, expected_tags) in _EXPECTED.items():
-        path = _DATA_SERVICES / "configs" / "field_dictionaries" / f"{dataset}_metadata.csv"
+        path = sidecars[dataset]
         with path.open(encoding="utf-8", newline="") as stream:
             rows = list(csv.DictReader(stream))
 

@@ -37,7 +37,7 @@ export function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center" style={{ background: "var(--bg-alt)" }}>
       <div className="w-full max-w-sm p-8" style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6 }}>
-        <h1 className="mb-6 text-2xl font-semibold" style={{ color: "var(--navy-900)" }}>{t("signInLink")}</h1>
+        <h1 className="mb-6 text-2xl font-medium" style={{ color: "var(--navy-900)" }}>{t("signInLink")}</h1>
         {error && <div className="mb-4 rounded-md px-3 py-2 text-sm" style={{ background: "var(--confid-bg)", color: "var(--confid-fg)", border: "1px solid var(--confid-fg)" }}>{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

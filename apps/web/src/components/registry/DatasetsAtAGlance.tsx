@@ -64,7 +64,7 @@ export function DatasetsAtAGlance() {
   return (
     <section aria-label={t("glanceTitle")} style={{ background: "var(--bg)" }}>
       <div className="page-container mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <h2 className="font-semibold" style={{ color: "var(--navy-900)", fontSize: "1.375rem" }}>
+        <h2 className="font-medium" style={{ color: "var(--navy-900)", fontSize: "1.5rem", lineHeight: 1.3 }}>
           {t("glanceTitle")}
         </h2>
         <p className="mt-1 text-sm" style={{ color: "var(--text-muted)", fontSize: "0.9375rem" }}>

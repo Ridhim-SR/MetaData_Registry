@@ -23,8 +23,8 @@ export function DatasetCard({ card, hideEmptyFields = false }: { card: Card; hid
     >
       <div className="flex items-start justify-between gap-2">
         <h3
-          className="min-w-0 flex-1 text-base font-semibold"
-          style={{ fontSize: "1rem", overflowWrap: "anywhere" }}
+          className="min-w-0 flex-1 text-base font-medium"
+          style={{ fontSize: "1.125rem", overflowWrap: "anywhere" }}
         >
           <Link
             to={`/datasets/${encodeURIComponent(card.dataset)}`}
@@ -99,7 +99,7 @@ export function RestrictedTeaser({ table }: { table: RegistryTable }) {
       style={{ border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg)" }}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-base font-semibold" style={{ fontSize: "1rem", color: "var(--navy-900)" }}>
+        <h3 className="text-base font-medium" style={{ fontSize: "1.125rem", color: "var(--navy-900)" }}>
           {table.name || t("notProvided")}
         </h3>
         <AccessBadge level={table.access_level ?? "restricted"} />
