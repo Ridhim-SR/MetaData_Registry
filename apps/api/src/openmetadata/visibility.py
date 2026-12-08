@@ -216,6 +216,7 @@ def visible_tables(
             full.append({**table, "access_level": visibility, "department": owner})
         elif decision == "teaser" and user is not None:
             teaser = {k: table.get(k) for k in ("id", "name", "fullyQualifiedName", "description")}
+            teaser["displayName"] = (table.get("displayName") or "").strip() or table.get("name")
             teaser["columns"] = []
             teaser["access_level"] = visibility
             teaser["department"] = owner
@@ -339,6 +340,7 @@ def visible_catalog(
                 {
                     "id": t.get("id"),
                     "name": t.get("name"),
+                    "displayName": (t.get("displayName") or "").strip() or t.get("name"),
                     "fullyQualifiedName": t.get("fullyQualifiedName"),
                     "description": t.get("description"),
                     "columns": t.get("columns") or [],

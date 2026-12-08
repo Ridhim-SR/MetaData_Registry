@@ -66,6 +66,8 @@ export type FactOrigin = "table" | "dataset" | null;
 export interface RegistryTable {
   id: string;
   name: string;
+  /** Human-readable table name from OpenMetadata; the backend falls back to `name` when it is unset or blank. */
+  displayName?: string | null;
   fullyQualifiedName: string;
   description?: string | null;
   columns?: Array<{ name: string; displayName?: string | null; dataType?: string; dataTypeDisplay?: string; description?: string | null; tags?: RegistryTag[] }>;
@@ -81,6 +83,13 @@ export interface RegistryTable {
   data_classification?: string | null;
   info?: TableInfo | null;
   facts?: TableFacts | null;
+}
+
+/** Name to show for a table: its displayName when set, else its raw name. */
+export function tableDisplayName(
+  table: { name?: string | null; displayName?: string | null } | null | undefined,
+): string {
+  return table?.displayName?.trim() || table?.name || "";
 }
 
 /** Table facts with dataset inheritance already applied by the backend. */
