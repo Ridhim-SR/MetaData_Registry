@@ -60,14 +60,18 @@ def test_pwd_catalog_groups_application_systems_as_datasets_and_inventory_names_
     datasets = {dataset.name: dataset for dataset in pwd.datasets}
 
     assert datasets["chanakya"].fields["display_name"] == "Chanakya"
+    assert datasets["chanakya"].fields["frequency"] == "Varies by table"
+    assert datasets["chanakya"].fields["timeline"] == "Since 01-Sep-19"
     assert {table.display_name for table in datasets["chanakya"].tables} == {
         "Site Master", "Organisation Details", "Application Master", "Bill Summary",
     }
     assert datasets["prahari"].fields["display_name"] == "Prahari"
+    assert datasets["prahari"].fields["frequency"] == "Varies by table"
+    assert datasets["prahari"].fields["timeline"] == "Since 01-Mar-21"
     assert {table.display_name for table in datasets["prahari"].tables} == {
         "Planned Works", "Technical Bid Details",
     }
-    assert "vishwakarma" in datasets
+    assert datasets["vishwakarma"].fields["display_name"] == "Vishwakarma"
 
 
 @pytest.mark.parametrize(
