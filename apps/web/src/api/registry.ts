@@ -66,6 +66,8 @@ export type FactOrigin = "table" | "dataset" | null;
 export interface RegistryTable {
   id: string;
   name: string;
+  /** Human-readable table name from OpenMetadata; the backend falls back to `name` when it is unset or blank. */
+  displayName?: string | null;
   fullyQualifiedName: string;
   description?: string | null;
   columns?: Array<{ name: string; displayName?: string | null; dataType?: string; dataTypeDisplay?: string; description?: string | null; tags?: RegistryTag[] }>;
