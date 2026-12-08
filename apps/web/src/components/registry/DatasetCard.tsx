@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DatasetCard as Card, RegistryTable } from "../../api/registry";
-import { requestAccess } from "../../api/registry";
+import { requestAccess, tableDisplayName } from "../../api/registry";
 import { formatUpdatedAt, humanizeRaw, orNotProvided } from "../../utils/format";
 import { useAuth } from "../../contexts/AuthContext";
 import { t, useLanguage } from "../../i18n";
@@ -100,7 +100,7 @@ export function RestrictedTeaser({ table }: { table: RegistryTable }) {
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-base font-medium" style={{ fontSize: "1.125rem", color: "var(--navy-900)" }}>
-          {table.name || t("notProvided")}
+          {tableDisplayName(table) || t("notProvided")}
         </h3>
         <AccessBadge level={table.access_level ?? "restricted"} />
       </div>

@@ -7,6 +7,7 @@ import {
   getRegistryTable,
   getTableLineage,
   requestAccess,
+  tableDisplayName,
 } from "../api/registry";
 import { ApiError } from "../api/client";
 import { displayName } from "../api/auth";
@@ -104,6 +105,8 @@ export function TablePage() {
   const cardEntry = !card?.locked
     ? (card?.tables ?? []).find((t) => t.name === tname || t.id === tname)
     : undefined;
+  // Shown name for the current table: displayName, else the raw name in the URL.
+  const tableLabel = tableDisplayName(cardEntry) || tname;
 
   const tableQuery = useQuery({
     queryKey: ["registry-table", cardEntry?.id],
@@ -225,14 +228,14 @@ export function TablePage() {
     const tableUrl = (name: string) =>
       `/datasets/${encodeURIComponent(card.dataset)}/tables/${encodeURIComponent(name)}`;
     if (current) {
-      rows.push({ key: current.id, name: current.name, to: null, current: true });
+      rows.push({ key: current.id, name: tableDisplayName(current), to: null, current: true });
     } else if (tname) {
       rows.push({ key: `current:${tname}`, name: tname, to: null, current: true });
     }
     for (const tb of all) {
       if (rows.length >= 5) break;
       if (current && tb.id === current.id) continue;
-      rows.push({ key: tb.id, name: tb.name, to: tableUrl(tb.name), current: false });
+      rows.push({ key: tb.id, name: tableDisplayName(tb), to: tableUrl(tb.name), current: false });
     }
     return rows;
   }, [card, tname]);
@@ -298,7 +301,7 @@ export function TablePage() {
             {" / "}
           </>
         ) : null}
-        <span style={{ color: "var(--text)" }}>{humanizeRaw(tname) || t("typeTable")}</span>
+        <span style={{ color: "var(--text)" }}>{humanizeRaw(tableLabel) || t("typeTable")}</span>
       </nav>
 
       {pageLoading && <LoadingBlock lines={6} />}
@@ -353,7 +356,7 @@ export function TablePage() {
             {/* HEADER */}
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h1 className="font-bold" style={{ color: "var(--navy-900)", fontSize: "1.5rem" }}>
-                {humanizeRaw(isFull ? table?.name : tname)}
+                {humanizeRaw(isFull ? tableDisplayName(table) || tableLabel : tableLabel)}
               </h1>
               {isFull && (
                 <span className="badge badge-neutral">
