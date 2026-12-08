@@ -22,7 +22,7 @@
 
 departments:
   # PWD is owned by another team. Preserve the existing vishwakarma entry;
-  # the six newly provided datasets are registered alongside it. Local runs
+  # the Chanakya and Prahari datasets are registered alongside it. Local runs
   # that must not touch PWD should scope themselves instead of editing this file:
   #     python3 -m src.schema_registry.sync --department agri_dept
   pwd:
@@ -50,141 +50,88 @@ departments:
             source: storage:inputs/pwd/vishwakarma/pwd_vishwakarma_full_raw_columns.txt
             format: postgres_ddl
             metadata: storage:inputs/pwd/vishwakarma/pwd_vishwakarma_full_raw_columns_metadata.csv
-      sitemst:
+      chanakya:
+        display_name: "Chanakya"
         category:
         owner: Public Works Department (PWD)
         steward:
         dataset_type: Administrative
         schema_source: Department Provided
-        frequency: Weekly
-        timeline: "01-Sep-19"
+        frequency: "Weekly (Site Master, Bill Summary); Monthly (Organisation Details); Yearly (Application Master)"
+        timeline: "Site Master: 01-Sep-19; Organisation Details: 02-Sep-19; Application Master: 03-Sep-19; Bill Summary: 04-Sep-19"
         api_available: "No"
         description: >-
-          Contains data of PWD works (sites). Application/system: Chanakya.
-          Source table: PWDWMS.dbo.SiteMSt. Unique identifiers: SiteID.
-          Record granularity: District. Approximate records: 150,000.
-          Data available since: 1-Sep-19. Update frequency: Weekly.
-          API available: No. Privacy metadata conflict: inventory reports No;
-          field-level metadata marks 2 of 47 fields Yes. Field-level flags are
-          authoritative; derived dataset status is Yes.
+          PWD's Chanakya system dataset, comprising four tables. Site Master
+          (PWDWMS.dbo.SiteMSt): SiteID; district-level; approximately 150,000
+          records; available since 01-Sep-19; weekly updates. The inventory
+          says no personal data, while field-level metadata marks 2 of 47
+          fields Yes. Organisation Details (PWDWMS.dbo.Organizationdtls):
+          PAN Number; district-level; approximately 32,000 records; available
+          since 02-Sep-19; monthly updates; both inventory and field metadata
+          indicate personal data, with 10 of 19 fields marked Yes. Application
+          Master (PWDWMS.dbo.AppMst): PAN Number and Application Number;
+          district-level; approximately 65,000 records; available since
+          03-Sep-19; yearly updates. The inventory says no personal data,
+          while field-level metadata marks 12 of 34 fields Yes. Bill Summary
+          (PWDWMS.dbo.BillSummary): SiteID and MBID; approximately 330,000
+          records; available since 04-Sep-19; weekly updates; field-level
+          metadata marks 0 of 25 fields as personal data. API is not available.
+          Field-level flags are authoritative for column metadata.
         tables:
           SiteMSt:
+            display_name: "Site Master"
             source: storage:inputs/pwd/sitemst/sitemst.txt
             format: postgres_ddl
             schema: dbo
             metadata: storage:inputs/pwd/sitemst/sitemst_metadata.csv
-      organisationdtls:
-        category:
-        owner: Public Works Department (PWD)
-        steward:
-        dataset_type: Administrative
-        schema_source: Department Provided
-        frequency: Monthly
-        timeline: "02-Sep-19"
-        api_available: "No"
-        description: >-
-          Basic details of businesses registered as contractors.
-          Application/system: Chanakya.
-          Source table: PWDWMS.dbo.Organizationdtls. Unique identifiers: PAN
-          Number. Record granularity: District. Approximate records: 32,000.
-          Data available since: 2-Sep-19. Update frequency: Monthly.
-          API available: No. Inventory and field-level metadata both indicate
-          personal data; field-level metadata marks 10 of 19 fields Yes.
-        tables:
           Organizationdtls:
+            display_name: "Organisation Details"
             source: storage:inputs/pwd/organisationdtls/organisationdtls.txt
             format: postgres_ddl
             schema: dbo
             metadata: storage:inputs/pwd/organisationdtls/organisationdtls_metadata.csv
-      appmst:
-        category:
-        owner: Public Works Department (PWD)
-        steward:
-        dataset_type: Administrative
-        schema_source: Department Provided
-        frequency: Yearly
-        timeline: "03-Sep-19"
-        api_available: "No"
-        description: >-
-          Contractor registration applications and their status.
-          Application/system: Chanakya. Source table: PWDWMS.dbo.AppMst.
-          Unique identifiers: PAN Number, Application Number.
-          Record granularity: District. Approximate records: 65,000.
-          Data available since: 3-Sep-19. Update frequency: Yearly.
-          API available: No. Privacy metadata conflict: inventory reports No;
-          field-level metadata marks 12 of 34 fields Yes. Field-level flags are
-          authoritative; derived dataset status is Yes.
-        tables:
           AppMst:
+            display_name: "Application Master"
             source: storage:inputs/pwd/appmst/appmst.txt
             format: postgres_ddl
             schema: dbo
             metadata: storage:inputs/pwd/appmst/appmst_metadata.csv
-      billsummary:
-        category:
-        owner: Public Works Department (PWD)
-        steward:
-        dataset_type: Administrative
-        schema_source: Department Provided
-        frequency: Weekly
-        timeline: "04-Sep-19"
-        api_available: "No"
-        description: >-
-          Bill numbers and amounts for running bills of each site.
-          Application/system: Chanakya.
-          Source table: PWDWMS.dbo.BillSummary. Unique identifiers: SiteID,
-          MBID. Record granularity: District. Approximate records: 330,000.
-          Data available since: 4-Sep-19. Update frequency: Weekly.
-          API available: No. Field-level metadata marks 0 of 25 fields as
-          personal data; derived dataset status is No.
-        tables:
           BillSummary:
+            display_name: "Bill Summary"
             source: storage:inputs/pwd/billsummary/billsummary.txt
             format: postgres_ddl
             schema: dbo
             metadata: storage:inputs/pwd/billsummary/billsummary_metadata.csv
-      plannedworks:
+      prahari:
+        display_name: "Prahari"
         category:
         owner: Public Works Department (PWD)
         steward:
         dataset_type: Administrative
         schema_source: Department Provided
-        frequency: Weekly
-        timeline: "01-Mar-21"
+        frequency: "Weekly (Planned Works); Daily (Technical Bid Details)"
+        timeline: "Planned Works: 01-Mar-21; Technical Bid Details: 01-Mar-21"
         api_available: "No"
         description: >-
-          List of tenders created on site. Application/system: Prahari.
-          Source table: PrahariDB.dbo.PlannedWorks. Unique identifiers:
-          PlannedWorkID. Record granularity: District. Approximate records:
-          250,000. Data available since: 1-Mar-21. Update frequency: Weekly.
-          API available: No. Privacy metadata conflict: inventory reports No;
-          field-level metadata marks 1 of 35 fields Yes. Field-level flags are
-          authoritative; derived dataset status is Yes.
+          PWD's Prahari system dataset, comprising two tables. Planned Works
+          (PrahariDB.dbo.PlannedWorks): PlannedWorkID; district-level;
+          approximately 250,000 records; available since 01-Mar-21; weekly
+          updates. The inventory says no personal data, while field-level
+          metadata marks 1 of 35 fields Yes. Technical Bid Details
+          (PrahariDB.dbo.TechnicalBidDetails): PAN Number; district-level;
+          approximately 1,350,000 records; available since 01-Mar-21; daily
+          updates. The inventory says no personal data, while field-level
+          metadata marks 3 of 19 fields Yes. API is not available. Field-level
+          flags are authoritative for column metadata.
         tables:
           PlannedWorks:
+            display_name: "Planned Works"
             source: storage:inputs/pwd/plannedworks/plannedworks.txt
             format: postgres_ddl
             schema: dbo
             metadata: storage:inputs/pwd/plannedworks/plannedworks_metadata.csv
-      technicalbiddetails:
-        category:
-        owner: Public Works Department (PWD)
-        steward:
-        dataset_type: Administrative
-        schema_source: Department Provided
-        frequency: Daily
-        timeline: "01-Mar-21"
-        api_available: "No"
-        description: >-
-          Bids submitted for tender. Application/system: Prahari.
-          Source table: PrahariDB.dbo.TechnicalBidDetails. Unique identifiers:
-          PAN Number. Record granularity: District. Approximate records:
-          1,350,000. Data available since: 1-Mar-21. Update frequency: Daily.
-          API available: No. Privacy metadata conflict: inventory reports No;
-          field-level metadata marks 3 of 19 fields Yes. Field-level flags are
-          authoritative; derived dataset status is Yes.
-        tables:
           TechnicalBidDetails:
+            display_name: "Technical Bid Details"
             source: storage:inputs/pwd/technicalbiddetails/technicalbiddetails.txt
             format: postgres_ddl
             schema: dbo

@@ -370,7 +370,7 @@ def _ensure_service_unlocked(
             except Exception as exc:  # noqa: BLE001
                 if not _is_denied(exc):
                     raise
-                logger.warning(_display_name_denied(service_name, display_name))
+                logger.warning(_display_name_denied("service", service_name, display_name))
         current_description = _unwrap(getattr(existing, "description", None)) or ""
         if description and current_description != description:
             _replace_entity_fields(
@@ -401,14 +401,16 @@ def _ensure_service_unlocked(
     except Exception as exc:  # noqa: BLE001
         if not display_name or not _is_denied(exc):
             raise
-        logger.warning(_display_name_denied(service_name, display_name))
+        logger.warning(_display_name_denied("service", service_name, display_name))
         return create(with_display_name=False)
 
 
-def _display_name_denied(service_name: str, display_name: str) -> str:
-    return (f"Couldn't set the display name '{display_name}' on service '{service_name}': OpenMetadata's "
-            f"ingestion bot isn't allowed to edit display names. Publishing continues. Set it once in the UI "
-            f"(Settings -> Services -> Databases -> {service_name}), or let the bot edit display names.")
+def _display_name_denied(entity_type: str, entity_name: str, display_name: str) -> str:
+    return (
+        f"Couldn't set the display name '{display_name}' on {entity_type} '{entity_name}': "
+        "OpenMetadata's ingestion bot isn't allowed to edit display names. Publishing continues. "
+        "Set it once in the UI or grant the bot display-name permission."
+    )
 
 
 # Dataset-level fields (_lookups/datasets.csv) that don't map to a built-in
@@ -501,6 +503,7 @@ def _ensure_database(
     category: str = "",
     custom_properties: dict | None = None,
     owner_ref: EntityReference | None = None,
+    display_name: str = "",
 ) -> Database:
     """Unlike _ensure_service/_ensure_schema, always create-or-update (never
     short-circuits on an existing entity) -- `description`/`category`/
@@ -510,7 +513,14 @@ def _ensure_database(
 
     with _entity_lock(f"database:{service_fqn}.{database_name}"):
         return _ensure_database_unlocked(
-            client, service_fqn, database_name, description, category, custom_properties, owner_ref
+            client,
+            service_fqn,
+            database_name,
+            description,
+            category,
+            custom_properties,
+            owner_ref,
+            display_name,
         )
 
 
@@ -522,6 +532,7 @@ def _ensure_database_unlocked(
     category: str,
     custom_properties: dict | None,
     owner_ref: EntityReference | None,
+    display_name: str,
 ) -> Database:
     tags = [_tag_label(f"{_SENSITIVITY_CLASSIFICATION}.{category}", TagSource.Classification)] if category else []
     # Every custom property name is always included, blank ("") if unset --
@@ -534,29 +545,59 @@ def _ensure_database_unlocked(
     # in the entity OpenMetadata just returned. Sending [] is accepted the same
     # way column `tags: []` is (see _to_column).
     owners = [owner_ref] if owner_ref else []
-    database = _create_or_update(
-        client,
-        CreateDatabaseRequest(
-            name=database_name,
-            service=service_fqn,
-            description=description or None,
-            tags=tags,
-            extension=extension,
-            owners=owners,
-        ),
-    )
-    _replace_entity_fields(
-        client,
-        "/databases",
-        _unwrap(database.id),
-        {
-            "description": description or "",
-            "tags": [t.model_dump(mode="json", exclude_none=True) for t in tags],
-            "extension": extension,
-            "owners": [o.model_dump(mode="json", exclude_none=True) for o in owners],
-        },
-        op="add",
-    )
+    database_fqn = f"{service_fqn}.{database_name}"
+    existing = _get_or_none(client, Database, database_fqn)
+    if existing is not None:
+        current_display_name = _unwrap(getattr(existing, "displayName", None)) or ""
+        if display_name and current_display_name != display_name:
+            try:
+                _replace_entity_fields(
+                    client,
+                    "/databases",
+                    _unwrap(existing.id),
+                    {"displayName": display_name},
+                    op="add",
+                )
+            except Exception as exc:  # noqa: BLE001
+                if not _is_denied(exc):
+                    raise
+                logger.warning(_display_name_denied("database", database_fqn, display_name))
+        request_display_name = None
+    else:
+        request_display_name = display_name or None
+
+    def create(display_name_value: str | None) -> Database:
+        return _create_or_update(
+            client,
+            CreateDatabaseRequest(
+                name=database_name,
+                displayName=display_name_value,
+                service=service_fqn,
+                description=description or None,
+                tags=tags,
+                extension=extension,
+                owners=owners,
+            ),
+        )
+
+    if existing is None:
+        try:
+            database = create(request_display_name)
+        except Exception as exc:  # noqa: BLE001
+            if not display_name or not _is_denied(exc):
+                raise
+            logger.warning(_display_name_denied("database", database_fqn, display_name))
+            database = create(None)
+    else:
+        database = create(None)
+
+    fields = {
+        "description": description or "",
+        "tags": [t.model_dump(mode="json", exclude_none=True) for t in tags],
+        "extension": extension,
+        "owners": [o.model_dump(mode="json", exclude_none=True) for o in owners],
+    }
+    _replace_entity_fields(client, "/databases", _unwrap(database.id), fields, op="add")
     return database
 
 
@@ -769,6 +810,7 @@ def _patch_table_fields(
     columns: list[Column],
     curated_columns: list[dict],
     curated_path: str,
+    display_name: str = "",
 ) -> None:
     """Set the table extension and each column's tags/descriptions.
 
@@ -793,6 +835,8 @@ def _patch_table_fields(
             EXTRA_METADATA_PROPERTY: _extra_metadata_json(curated_columns, curated_path),
         }
     }
+    if display_name:
+        fields["displayName"] = display_name
     for column in columns:
         name = str(_unwrap(column.name))
         if name not in server_names:
@@ -803,7 +847,15 @@ def _patch_table_fields(
         if description:
             fields[f"columns/{index}/description"] = description
     patch = [{"op": "add", "path": f"/{field}", "value": value} for field, value in fields.items()]
-    _patch_entity(client, "/tables", _unwrap(table.id), patch)
+    try:
+        _patch_entity(client, "/tables", _unwrap(table.id), patch)
+    except Exception as exc:  # noqa: BLE001
+        if not display_name or not _is_denied(exc):
+            raise
+        logger.warning(_display_name_denied("table", _fqn(table), display_name))
+        fields.pop("displayName")
+        patch = [{"op": "add", "path": f"/{field}", "value": value} for field, value in fields.items()]
+        _patch_entity(client, "/tables", _unwrap(table.id), patch)
 
 
 def _ensure_tags_and_terms(client: OpenMetadata, curated_columns: list[dict]) -> None:
@@ -866,6 +918,7 @@ class _PreparedTable:
     curated_columns: list[dict]
     columns: list[Column]
     request: CreateTableRequest
+    display_name: str = ""
 
 
 def _prepare_table(
@@ -909,6 +962,7 @@ def _prepare_table(
         _fqn(service),
         dataset_slug,
         description=dataset_row.get("dataset_description", ""),
+        display_name=dataset_row.get("display_name", ""),
         category=category,
         custom_properties={
             "api_available": dataset_row.get("api_available", ""),
@@ -926,6 +980,7 @@ def _prepare_table(
     _ensure_tags_and_terms(client, curated_columns)
     request = CreateTableRequest(
         name=table_row["table_name"],
+        displayName=table_row.get("display_name") or None,
         tableType=TableType.Regular,
         databaseSchema=_fqn(schema),
         columns=_columns_for_put(columns),
@@ -937,6 +992,7 @@ def _prepare_table(
         curated_columns=curated_columns,
         columns=columns,
         request=request,
+        display_name=table_row.get("display_name", ""),
     )
 
 
@@ -947,6 +1003,7 @@ def _finish_table_publish(client: OpenMetadata, prepared: _PreparedTable, table:
         prepared.columns,
         prepared.curated_columns,
         prepared.curated_path,
+        prepared.display_name,
     )
     logger.info(
         f"Published {prepared.table_id} -> {_fqn(table)} "
@@ -999,6 +1056,14 @@ def _bulk_request_size(prepared: list[_PreparedTable]) -> int:
     return len(json.dumps(payload).encode("utf-8"))
 
 
+def _drop_table_display_name(prepared: _PreparedTable) -> None:
+    if not prepared.display_name:
+        return
+    logger.warning(_display_name_denied("table", prepared.expected_fqn, prepared.display_name))
+    prepared.request = prepared.request.model_copy(update={"displayName": None})
+    prepared.display_name = ""
+
+
 def _publish_bulk_batch(
     client: OpenMetadata,
     batch: list[_PreparedTable],
@@ -1013,6 +1078,10 @@ def _publish_bulk_batch(
             BulkCreateTable(tables=[row.request for row in batch])
         )
     except Exception as exc:
+        if _is_denied(exc) and any(row.display_name for row in batch):
+            for row in batch:
+                _drop_table_display_name(row)
+            return _publish_bulk_batch(client, batch, max_workers)
         error = f"{type(exc).__name__}: {exc}"
         logger.error(f"OpenMetadata bulk publish failed for {len(batch)} table(s): {error}")
         return {row.table_id: {"status": "failed", "error": error} for row in batch}
@@ -1053,6 +1122,12 @@ def _publish_bulk_batch(
             row.table_id,
             {"status": "failed", "error": "OpenMetadata bulk response omitted this table's result"},
         )
+    retry_without_display_name = []
+    for row in batch:
+        result = results[row.table_id]
+        if result["status"] == "failed" and row.display_name and _is_denied(Exception(result["error"])):
+            _drop_table_display_name(row)
+            retry_without_display_name.append(row)
     successful = [row for row in batch if results[row.table_id]["status"] == "upserted"]
 
     def finish(row: _PreparedTable) -> tuple[str, dict]:
@@ -1074,6 +1149,8 @@ def _publish_bulk_batch(
         f"Stage timing: stage=openmetadata_finalize tables={len(successful)} "
         f"elapsed_ms={(time.perf_counter() - finalize_started) * 1000:.1f}"
     )
+    if retry_without_display_name:
+        results.update(_publish_bulk_batch(client, retry_without_display_name, max_workers))
     return results
 
 
@@ -1199,7 +1276,13 @@ def publish_table(
             service_name,
             allow_category_below_columns,
         )
-        table = _create_or_update(client, prepared.request)
+        try:
+            table = _create_or_update(client, prepared.request)
+        except Exception as exc:  # noqa: BLE001
+            if not prepared.display_name or not _is_denied(exc):
+                raise
+            _drop_table_display_name(prepared)
+            table = _create_or_update(client, prepared.request)
         return _finish_table_publish(client, prepared, table)
     finally:
         logger.info(

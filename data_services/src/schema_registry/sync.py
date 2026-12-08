@@ -229,6 +229,11 @@ def _ingest_dataset(
 
     if not dry_run:
         lookups.set_dataset_fields(storage, f"{dept.id}.{ds_slug}", dept.id, ds.name, ds.fields)
+        successful_tables = {outcome.table_id for outcome in table_outcomes if outcome.ingest in {"ingested", "unchanged"}}
+        for table in ds.tables:
+            table_id = f"{dept.id}.{ds_slug}.{lookups.slugify(table.name)}"
+            if table_id in successful_tables:
+                lookups.set_table_display_name(storage, table_id, table.display_name)
     return outcomes
 
 

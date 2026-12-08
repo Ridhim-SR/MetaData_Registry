@@ -26,6 +26,7 @@ SCHEMA_SOURCES = ("Department Provided", "Public Extraction")
 
 # catalog key -> datasets.csv field
 _DATASET_FIELD_KEYS = {
+    "display_name": "display_name",
     "category": "category",
     "dataset_type": "dataset_type",
     "schema_source": "schema_source",
@@ -47,6 +48,7 @@ class TableEntry:
     schema: str = "public"
     metadata: str | None = None
     allow_column_removal: bool = False
+    display_name: str = ""
 
 
 @dataclass
@@ -137,7 +139,9 @@ def parse_catalog(text: str) -> list[DepartmentEntry]:
             for table_name, table in (ds.get("tables") or {}).items():
                 t_where = f"{ds_where}.tables.{table_name}"
                 table = _check_keys(
-                    t_where, table, {"source", "format", "schema", "metadata", "allow_column_removal"}, {"source"}
+                    t_where, table,
+                    {"source", "format", "schema", "metadata", "allow_column_removal", "display_name"},
+                    {"source"},
                 )
                 fmt = _text(table.get("format")) or "postgres_ddl"
                 if fmt not in _FORMATS:
@@ -153,6 +157,7 @@ def parse_catalog(text: str) -> list[DepartmentEntry]:
                     schema=_text(table.get("schema")) or "public",
                     metadata=_text(table.get("metadata")) or None,
                     allow_column_removal=bool(table.get("allow_column_removal", False)),
+                    display_name=_text(table.get("display_name")),
                 ))
 
             if not dataset.tables and not dataset.field_dictionary:

@@ -287,6 +287,7 @@ def upsert_dataset(
     dataset_description: str = "",
     dataset_type: str = "",
     schema_source: str = "",
+    display_name: str = "",
 ) -> None:
     """Dataset-level fields (per the governance meeting): `category` (MDSF
     CAT-1/2/3/4 -- the dataset's overall classification, separate from
@@ -311,6 +312,7 @@ def upsert_dataset(
             "dataset_id": dataset_id,
             "department_id": department_id,
             "dataset_name": dataset_name,
+            "display_name": display_name or existing.get("display_name", ""),
             "category": category or existing.get("category", ""),
             "api_available": api_available or existing.get("api_available", ""),
             "owner": owner or existing.get("owner", ""),
@@ -335,7 +337,8 @@ def upsert_dataset(
 
 
 DATASET_FIELDS = (
-    "category", "dataset_type", "schema_source", "api_available", "owner", "steward", "frequency", "timeline", "dataset_description",
+    "display_name", "category", "dataset_type", "schema_source", "api_available", "owner", "steward", "frequency",
+    "timeline", "dataset_description",
 )
 
 
@@ -416,7 +419,13 @@ def latest_raw_snapshot_path(
     )
 
 
-def upsert_table(storage: ObjectStorage, table_id: str, dataset_id: str, table_name: str, schema_name: str) -> None:
+def upsert_table(
+    storage: ObjectStorage,
+    table_id: str,
+    dataset_id: str,
+    table_name: str,
+    schema_name: str,
+) -> None:
     _upsert(
         storage,
         TABLES_PATH,
@@ -425,17 +434,27 @@ def upsert_table(storage: ObjectStorage, table_id: str, dataset_id: str, table_n
         # `deleted` reset to "": re-ingesting a table that was previously
         # soft-deleted is an explicit "this table is back" action, so the
         # mark must not survive a fresh run().
-        lambda _: {
+        lambda existing: {
             "table_id": table_id,
             "dataset_id": dataset_id,
             "table_name": table_name,
             "schema_name": schema_name,
+            "display_name": (existing or {}).get("display_name", ""),
             "deleted": "",
         },
         on_applied=lambda existing: logger.info(
             f"Table {'re-registered' if existing else 'registered'}: {table_id}"
         ),
     )
+
+
+def set_table_display_name(storage: ObjectStorage, table_id: str, display_name: str) -> None:
+    def _row(existing: dict | None) -> dict:
+        if existing is None:
+            raise ValueError(f"Unknown table_id '{table_id}' -- not found in {TABLES_PATH}")
+        return {**existing, "display_name": display_name}
+
+    _upsert(storage, TABLES_PATH, "table_id", table_id, _row)
 
 
 def soft_delete_table(storage: ObjectStorage, table_id: str) -> dict:

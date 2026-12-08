@@ -154,7 +154,10 @@ def _delete_openmetadata_with_mode(client, storage: ObjectStorage, target: Targe
         entity = _get_deleted_or_none(client, Database, fqn) if hard_delete else _get_or_none(client, Database, fqn)
         if entity is not None:
             client.delete(
-                entity=Database, entity_id=str(_unwrap(entity.id)), recursive=hard_delete,
+                entity=Database,
+                entity_id=str(_unwrap(entity.id)),
+                # Schema children keep a soft-deleted database non-empty otherwise.
+                recursive=hard_delete or target.kind == "dataset",
                 **({"hard_delete": True} if hard_delete else {}),
             )
             deleted += 1
