@@ -560,7 +560,7 @@ def test_publish_table_patches_a_changed_column_description(tmp_path):
 def test_publish_table_reuses_existing_entities_instead_of_recreating(tmp_path):
     storage = _ingested_storage(tmp_path)
     client = _fake_client()
-    existing_service = MagicMock(fullyQualifiedName="pwd", name="pwd")
+    existing_service = MagicMock(fullyQualifiedName="pwd", name="pwd", displayName=None)
     client.get_by_name.side_effect = None
     client.get_by_name.return_value = existing_service
 
@@ -585,7 +585,7 @@ def test_ensure_classification_is_idempotent(tmp_path):
     # second publish: classification + tags all resolve as existing
     client.reset_mock()
     client.get_by_name.side_effect = None
-    client.get_by_name.return_value = MagicMock(fullyQualifiedName="MDSF", name="MDSF")
+    client.get_by_name.return_value = MagicMock(fullyQualifiedName="MDSF", name="MDSF", displayName=None)
 
     publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
 
@@ -1198,8 +1198,40 @@ def test_existing_database_with_matching_display_name_is_not_edited(tmp_path):
         call.args[0] for call in client.create_or_update.call_args_list
         if type(call.args[0]).__name__ == "CreateDatabaseRequest"
     )
-    assert database_request.displayName is None
+    # the PUT repeats the stored name: OpenMetadata 2.0.2 deletes a
+    # displayName that a PUT leaves out
+    assert _unwrap(database_request.displayName) == "Chanakya - Test Dataset"
     assert "/displayName" not in _last_patch_body(client, "/databases/")
+
+
+def test_new_database_display_name_is_patched_and_kept_by_the_put(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    lookups.set_dataset_fields(
+        storage, "pwd.vishwakarma", "pwd", "vishwakarma",
+        {"display_name": "Chanakya - Test Dataset"},
+    )
+    client = _fake_client()
+
+    def get_by_name(entity, fqn, fields=None):
+        if entity is Database and fqn == "pwd.vishwakarma":
+            return SimpleNamespace(id="pwd.vishwakarma", displayName=None)
+        raise Exception("Entity not found")
+
+    client.get_by_name.side_effect = get_by_name
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    patched = [json.loads(c.kwargs["data"]) for c in client.client.patch.call_args_list
+               if c.kwargs["path"].startswith("/databases/")]
+    assert {"op": "add", "path": "/displayName", "value": "Chanakya - Test Dataset"} in [
+        op for ops in patched for op in ops
+    ]
+    database_request = next(
+        call.args[0] for call in client.create_or_update.call_args_list
+        if type(call.args[0]).__name__ == "CreateDatabaseRequest"
+    )
+    # before the fix this PUT carried no displayName and wiped the patch
+    assert _unwrap(database_request.displayName) == "Chanakya - Test Dataset"
 
 
 def test_denied_database_display_name_edit_does_not_block_table_publish(tmp_path):
@@ -1230,7 +1262,8 @@ def test_denied_database_display_name_edit_does_not_block_table_publish(tmp_path
         call.args[0] for call in client.create_or_update.call_args_list
         if type(call.args[0]).__name__ == "CreateDatabaseRequest"
     )
-    assert database_request.displayName is None
+    # denied: the PUT keeps the stored name rather than trying to change it
+    assert _unwrap(database_request.displayName) == "Old Dataset Name"
     assert "/displayName" not in _last_patch_body(client, "/databases/")
 
 

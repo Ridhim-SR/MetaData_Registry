@@ -558,11 +558,16 @@ def _ensure_database_unlocked(
                     {"displayName": display_name},
                     op="add",
                 )
+                current_display_name = display_name
             except Exception as exc:  # noqa: BLE001
                 if not _is_denied(exc):
                     raise
                 logger.warning(_display_name_denied("database", database_fqn, display_name))
-        request_display_name = None
+        # The PUT below must carry the name the database has now: OpenMetadata
+        # 2.0.2 treats a missing displayName in a PUT as "delete it", which
+        # undid the patch above on every run. Sending the unchanged value
+        # needs no EditDisplayName permission.
+        request_display_name = current_display_name or None
     else:
         request_display_name = display_name or None
 
@@ -589,7 +594,7 @@ def _ensure_database_unlocked(
             logger.warning(_display_name_denied("database", database_fqn, display_name))
             database = create(None)
     else:
-        database = create(None)
+        database = create(request_display_name)
 
     fields = {
         "description": description or "",
