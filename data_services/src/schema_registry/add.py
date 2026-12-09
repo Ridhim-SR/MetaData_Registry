@@ -243,6 +243,23 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+    elif department == "labour_department":
+        # One Field Dictionary CSV per dataset, converted from the department's
+        # workbook by parsers/labour_xlsx.py. Same header check as every other
+        # field dictionary below, plus each table's columns are validated
+        # before upload (the shared parser groups by Dataset Name).
+        from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
+
+        parsed = parse_field_dictionary_text(
+            inputs.decode(source_bytes),
+            label=file,
+            require_mandatory_header=True,
+        )
+        for parsed_name, details in parsed.items():
+            validate_schema(
+                f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
+                details["columns"],
+            )
     elif not table:
         from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 

@@ -1046,3 +1046,64 @@ sheet excluded, same as the 2026-11-25 metadata-only check).
    was a temporary admin-login session token (the `ingestion-bot` token in
    `.env` had expired 2026-11-05); **refreshing `DEV_OPENMETADATA_JWT_TOKEN`
    from Settings → Bots → ingestion-bot is still an open follow-up.**
+
+### Labour Department delivery — 2026-12
+
+Three single-sheet "Field Level Schema" workbooks, one per dataset, no data rows. The schemas were
+extracted from public sources. The current files are the **revised** set in `Datasets/Labour-new/Labour/`
+(2026-12-09), which removed four repeated parent-key rows from the first set:
+`Notice_of_Occupation_Field_Level_Schema.xlsx` → `notice_of_occupation` (44 fields),
+`Form_1_Factory_Rooms_Field_Level_Schema.xlsx` → `rooms_in_factory` (28),
+`Field_Level_Schema_UP_Shops_Act.xlsx` → `shops_and_commercial_establishment_registration` (36).
+Header row 1 with ten columns: field name, Hindi label, English label, description, format/type,
+length, allowed values, mandatory, availability, sample value.
+
+Converted by `src/schema_registry/parsers/labour_xlsx.py`; the output CSVs are ordinary Field
+Dictionary files, so `catalog.yaml` points at `storage:inputs/labour_department/<dataset>/<dataset>.csv`
+and nothing downstream needed a Labour branch.
+
+- **One table per workbook, named after the dataset (department team, 2026-12-09).** Each workbook
+  is its own dataset with a single table of the same id, e.g.
+  `labour_department.notice_of_occupation.public.notice_of_occupation`. Field names are the
+  department's own, in sheet order; nothing is renamed or dropped. History: the first local publish
+  (2026-12-07) already used one table per dataset but had to rename the repeated `application_id` /
+  `form_submission_id` rows; on 2026-12-08 we split each sheet into one table per entity (7 tables)
+  instead. The department then removed the repeats and asked for one table per workbook, which
+  replaces both.
+- **The workbook's own `Availability (Public/Internal)` column is not used as a classification.**
+  It answers a different question than our catalogue asks, so mapping it would publish a judgement
+  the department never made. It stays in the CSV for traceability. This is a deliberate exception
+  to "a department's own answer wins".
+- **Classification is ours: `auto_classify()` plus `REVIEWED_CLASSIFICATION`.** The name rules on
+  their own left 50 of the fields blank ("not classified yet") and tagged business names and
+  pincodes as PII, so a human reviewed 73 fields (keyed dataset → field). The four removed rows
+  were all unreviewed `application_id` / `form_submission_id` keys, so no reviewed level changed. Four name-rule false positives are
+  overridden (`room_name`, `principal_product_name`, `factory_registration_no` → Internal;
+  `effluent_approving_authority_name` → Public). Business names/addresses stay PII by the shared
+  rule — a cross-department policy call, not a Labour one. Anything not in the dict still falls through to
+  `auto_classify()`; a level that isn't in `curate.CLASSIFICATION_LEVELS` raises at conversion
+  time rather than creating an unknown tag after the upload.
+- **Nothing is dropped from the source.** `Sample Value/Example`, `Allowed Code sets/Values`,
+  `Field Label (English)`, `Availability` and `Length` all stay in the CSV; the shared parser
+  ignores the headers it does not know, so sample values live in storage and never reach
+  OpenMetadata.
+- **The layout is pinned, not guessed.** `DATASETS` gives each workbook's first field and field
+  count, and a field name that appears twice is refused (one table cannot hold it). A workbook that
+  no longer matches is always refused instead of being silently mis-parsed. (`--strict` is separate: it also refuses a
+  description/identifier lint error.)
+
+```bash
+python -m src.schema_registry.parsers.labour_xlsx \
+  --input-dir ../Datasets/Labour-new/Labour --out-dir ../Datasets/Labour-new/Labour/prepared
+python -m src.schema_registry.add ../Datasets/Labour-new/Labour/prepared/<dataset>.csv \
+  --department labour_department --dataset <dataset> --field-dictionary --yes
+python -m src.schema_registry.sync --department labour_department --yes
+```
+
+`add --field-dictionary` validates a `labour_department` file through the shared parser before
+uploading, so a broken conversion fails before anything is written.
+
+**Still open:** the 2026-12 delivery is on the **local** stack only — 3 tables / 3 databases / 108
+columns (2026-12-09), 108/108 classified, CAT-3, owner `Labour Department`. It is not committed, not
+pushed and not on dev. The `Labour Department` Group team that the owner resolves to does not exist in
+dev OpenMetadata yet. Dev never had the earlier 7-table layout, so a Dev run needs no cleanup.
