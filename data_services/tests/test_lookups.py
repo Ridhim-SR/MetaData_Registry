@@ -230,3 +230,25 @@ def test_failed_write_leaves_previous_lookup_file_intact(tmp_path, monkeypatch):
     ]
     leftovers = [p.name for p in (tmp_path / "_lookups").iterdir() if p.name.endswith(".tmp")]
     assert leftovers == []
+
+
+def test_a_missing_table_display_name_does_not_drop_other_batched_rows(tmp_path):
+    """In a batch, one unknown table must not abandon the whole tables.csv write."""
+
+    storage = LocalObjectStorage(tmp_path)
+    lookups.upsert_table(storage, "d.ds.real", "d.ds", "real", "public")
+
+    with lookups.batched(storage):
+        lookups.set_table_display_name(storage, "d.ds.real", "Real Table", missing_ok=True)
+        lookups.set_table_display_name(storage, "d.ds.ghost", "Ghost", missing_ok=True)
+
+    rows = {row["table_id"]: row for row in storage.read_csv(lookups.TABLES_PATH)}
+    assert rows["d.ds.real"]["display_name"] == "Real Table"
+    assert "d.ds.ghost" not in rows
+
+
+def test_an_unknown_table_display_name_still_raises_by_default(tmp_path):
+    storage = LocalObjectStorage(tmp_path)
+
+    with pytest.raises(ValueError, match="Unknown table_id"):
+        lookups.set_table_display_name(storage, "d.ds.ghost", "Ghost")

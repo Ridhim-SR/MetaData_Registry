@@ -490,6 +490,18 @@ They come from a metadata file: `add … --metadata <file>`, then `sync`.
 
 Edit them in `catalog.yaml` → PR → merge → `sync`. No new file or `add` needed.
 - Set dataset `display_name` to the application/system name and table `display_name` to the inventory's dataset name. The catalog keys and table names remain stable IDs used by storage and table references.
+- **Field-dictionary datasets** can't put `display_name` on a table, because their tables come from the file. Instead:
+  - a dataset with **one** table gives that table its own `display_name` automatically;
+  - a dataset with **several** tables lists them, by table id, under `table_display_names` (an unlisted one has no display name):
+    ```yaml
+          mgnrega:
+            display_name: "MGNREGA"
+            field_dictionary: storage:inputs/rural_development_department/mgnrega/mgnrega_field_dictionary.csv
+            table_display_names:
+              category_wise_workers: "Category-wise Workers"
+              employment_generated: "Employment Generated"
+    ```
+  - `sync` applies these even when the file is unchanged, and reports a `table_display_names` key that matches no table in the file as `failed`, so a typo shows up.
 - **Deleting a value in `catalog.yaml` clears it** in OpenMetadata. The catalog is the truth — but read [Blank fields in `catalog.yaml` are cleared, not kept](#blank-fields-in-catalogyaml-are-cleared-not-kept) first: a blank also wipes a value that only exists in storage.
 - **`category` is optional.** Leave it blank until the governance meeting answers: a blank value just means the Database entity carries no CAT tag. When it is set, only `CAT-1`..`CAT-4` are accepted — an unknown value is rejected rather than published as a new tag.
 - **`category` must be at least as high as the most sensitive column** (e.g. not CAT-1 when a phone-number column is CAT-3), or publishing is refused. Only if those columns are removed before sharing, add `allow_category_below_columns: true` to the dataset.
