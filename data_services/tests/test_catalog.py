@@ -131,6 +131,7 @@ def test_shipped_catalog_is_valid():
         "irrigation_dept",
         "updasp",
         "sericulture",
+        "labour_department",
     ]
 
     # Kanya Sumangala is Women & Child Development, not Agriculture: two

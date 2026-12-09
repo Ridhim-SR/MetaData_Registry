@@ -1274,3 +1274,60 @@ departments:
           information, supporting documents, and application status.
         source_url:
         field_dictionary: storage:inputs/sericulture/resham_mitra/resham_mitra.csv
+
+  labour_department:
+    name: Labour Department
+    description: >-
+      The Labour Department enforces industrial labour laws, protects worker
+      rights, resolves industrial disputes, and oversees occupational safety.
+      It records data on factory licenses, unorganized and construction worker
+      welfare registrations (BOCW), dispute settlements, minimum wage
+      compliance audits, and welfare grant disbursements.
+    datasets:
+      # 2026-12 delivery: three Field Level Schema workbooks (schemas extracted
+      # from public sources), converted to one Field Dictionary CSV each by
+      # parsers/labour_xlsx.py. The CSV is the published source of truth; the
+      # workbooks stay out of git. Each workbook is one dataset with a single
+      # table of the same name (department team, 2026-12-09) -- see README,
+      # "Labour Department delivery — 2026-12".
+      notice_of_occupation:
+        category: CAT-3
+        dataset_type: Citizen Centric
+        schema_source: Public Extraction
+        owner: Labour Department
+        steward:
+        frequency: Annual
+        timeline:
+        api_available:
+        description: >-
+          This form records factory registration, licensing, and notice of
+          occupation details submitted to the Chief Inspector of Factories and
+          annual renewal of registration.
+        field_dictionary: storage:inputs/labour_department/notice_of_occupation/notice_of_occupation.csv
+      rooms_in_factory:
+        category: CAT-3
+        dataset_type: Citizen Centric
+        schema_source: Public Extraction
+        owner: Labour Department
+        steward:
+        frequency: As Received
+        timeline:
+        api_available:
+        description: >-
+          This dataset records the physical dimensions, floor space, air
+          volume, and occupancy capacity of each room in a factory under Form
+          No. 1 [Rule 3(1)] of the Uttar Pradesh Factories Rules, 1950.
+        field_dictionary: storage:inputs/labour_department/rooms_in_factory/rooms_in_factory.csv
+      shops_and_commercial_establishment_registration:
+        category: CAT-3
+        dataset_type: Citizen Centric
+        schema_source: Public Extraction
+        owner: Labour Department
+        steward:
+        frequency: As Received
+        timeline:
+        api_available:
+        description: >-
+          This dataset records Registrations under UP Shops & Establishment
+          Act, 1962.
+        field_dictionary: storage:inputs/labour_department/shops_and_commercial_establishment_registration/shops_and_commercial_establishment_registration.csv
