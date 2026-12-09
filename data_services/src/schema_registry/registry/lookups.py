@@ -131,8 +131,11 @@ def _flush(storage: ObjectStorage, batch: _Batch) -> None:
                 applied: list[tuple[Callable | None, dict | None]] = []
                 for key, key_value, build_row, on_applied in jobs:
                     existing = next((r for r in rows if r[key] == key_value), None)
+                    new_row = build_row(existing)
+                    if new_row is None:  # "leave this row as it is" -- see _upsert
+                        continue
                     rows = [r for r in rows if r[key] != key_value]
-                    rows.append(build_row(existing))
+                    rows.append(new_row)
                     applied.append((on_applied, existing))
                 storage.write_csv(path, rows)
             for on_applied, existing in applied:
@@ -167,7 +170,7 @@ def _upsert(
     path: str,
     key: str,
     key_value: str,
-    build_row: Callable[[dict | None], dict],
+    build_row: Callable[[dict | None], dict | None],
     on_applied: Callable[[dict | None], None] | None = None,
 ) -> dict | None:
     """Insert the row for `key_value` into the lookup CSV at `path`, or
@@ -185,6 +188,10 @@ def _upsert(
     concurrent callers writing to the same lookup file can't race on the
     read-modify-write and lose or corrupt rows.
 
+    `build_row` may return None for "leave this row as it is" (nothing is
+    inserted or replaced, `on_applied` is not called). Raising instead would,
+    inside `batched()`, abandon every other row queued for the same file.
+
     Inside `batched()` the write is queued instead and this returns None;
     `on_applied(existing)` runs once the row is actually written, either
     way, so callers put their logging there."""
@@ -198,8 +205,11 @@ def _upsert(
     with storage.lock(path):
         rows = storage.read_csv(path) if storage.exists(path) else []
         existing = next((r for r in rows if r[key] == key_value), None)
+        new_row = build_row(existing)
+        if new_row is None:
+            return existing
         rows = [r for r in rows if r[key] != key_value]
-        rows.append(build_row(existing))
+        rows.append(new_row)
         storage.write_csv(path, rows)
     if on_applied is not None:
         on_applied(existing)
@@ -448,9 +458,18 @@ def upsert_table(
     )
 
 
-def set_table_display_name(storage: ObjectStorage, table_id: str, display_name: str) -> None:
-    def _row(existing: dict | None) -> dict:
+def set_table_display_name(
+    storage: ObjectStorage, table_id: str, display_name: str, missing_ok: bool = False
+) -> None:
+    """`missing_ok`: a table that isn't registered is skipped (logged) instead
+    of raising -- for sync, where the write is batched and a raise would drop
+    every other queued tables.csv row with it."""
+
+    def _row(existing: dict | None) -> dict | None:
         if existing is None:
+            if missing_ok:
+                logger.warning(f"Display name not set: table '{table_id}' is not in {TABLES_PATH}")
+                return None
             raise ValueError(f"Unknown table_id '{table_id}' -- not found in {TABLES_PATH}")
         return {**existing, "display_name": display_name}
 

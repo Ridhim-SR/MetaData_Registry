@@ -128,6 +128,7 @@ departments:
       subsidies, and direct benefit transfers under schemes like PM-KISAN.
     datasets:
       distribution_record_dataset:
+        display_name: "Distribution Records"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -144,26 +145,32 @@ departments:
           many bookings a crop or item may receive.
         tables:
           crop_sales:
+            display_name: "Crop Sales"
             source: storage:inputs/agri_dept/distribution_record_dataset/Distribution_Records_Dataset-12_13_52.csv
             format: csv
             metadata: storage:inputs/agri_dept/distribution_record_dataset/crop_sales_metadata.csv
           current_booking:
+            display_name: "Current Bookings"
             source: storage:inputs/agri_dept/distribution_record_dataset/Distribution_Records_Dataset-12_13_52.csv
             format: csv
             metadata: storage:inputs/agri_dept/distribution_record_dataset/current_booking_metadata.csv
           current_booking_farmer_details:
+            display_name: "Current Booking - Farmer Details"
             source: storage:inputs/agri_dept/distribution_record_dataset/Distribution_Records_Dataset-12_13_52.csv
             format: csv
             metadata: storage:inputs/agri_dept/distribution_record_dataset/current_booking_farmer_details_metadata.csv
           online_booking:
+            display_name: "Online Bookings"
             source: storage:inputs/agri_dept/distribution_record_dataset/Distribution_Records_Dataset-12_13_52.csv
             format: csv
             metadata: storage:inputs/agri_dept/distribution_record_dataset/online_booking_metadata.csv
           online_booking_details:
+            display_name: "Online Booking Details"
             source: storage:inputs/agri_dept/distribution_record_dataset/Distribution_Records_Dataset-12_13_52.csv
             format: csv
             metadata: storage:inputs/agri_dept/distribution_record_dataset/online_booking_details_metadata.csv
       farmer_registration_master_dataset:
+        display_name: "Farmer Registration Master"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -179,10 +186,12 @@ departments:
           transfers.
         tables:
           farmers:
+            display_name: "Farmers"
             source: storage:inputs/agri_dept/farmer_registration_master_dataset/Farmer_Registration_Master_Dataset-12_9_15.csv
             format: csv
             metadata: storage:inputs/agri_dept/farmer_registration_master_dataset/farmer_registration_field_dictionary.csv
       scheme_physical_financial_progress_dataset:
+        display_name: "Scheme Physical and Financial Progress"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -198,14 +207,17 @@ departments:
           including their loan and direct benefit transfer details.
         tables:
           target_allocation_v2:
+            display_name: "Target Allocation"
             source: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/Scheme_Physical__Financial_Progress_Dataset-12_30_34.csv
             format: csv
             metadata: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/target_allocation_v2_metadata.csv
           financial_budget_allocation:
+            display_name: "Financial Budget Allocation"
             source: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/Scheme_Physical__Financial_Progress_Dataset-12_30_34.csv
             format: csv
             metadata: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/financial_budget_allocation_metadata.csv
           grant_wise_bill_generation:
+            display_name: "Grant-wise Bill Generation"
             source: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/Scheme_Physical__Financial_Progress_Dataset-12_30_34.csv
             format: csv
             metadata: storage:inputs/agri_dept/scheme_physical_financial_progress_dataset/grant_wise_bill_generation_metadata.csv
@@ -219,6 +231,7 @@ departments:
       rural self-help group capitalization.
     datasets:
       mgnrega:
+        display_name: "MGNREGA"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -235,7 +248,13 @@ departments:
           (women_joint_accounts), and works, expenditure and persondays by
           work type (work_structure).
         field_dictionary: storage:inputs/rural_development_department/mgnrega/mgnrega_field_dictionary.csv
+        table_display_names:
+          category_wise_workers: "Category-wise Workers"
+          employment_generated: "Employment Generated"
+          women_joint_accounts: "Women Joint Accounts"
+          work_structure: "Work Structure"
       mla_lads:
+        display_name: "MLA Local Area Development Scheme (MLA LADS)"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -253,10 +272,12 @@ departments:
           [विधान मण्डल क्षेत्र विकास निधि योजना]
         tables:
           financial_status:
+            display_name: "Financial Status"
             source: storage:inputs/rural_development_department/mla_lads/mla_lads_financial_status_schema.csv
             format: csv
             metadata: storage:inputs/rural_development_department/mla_lads/mla_lads_financial_status_metadata.csv
       awas:
+        display_name: "Pradhan Mantri Awas Yojana - Gramin (PMAY-G)"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -272,6 +293,7 @@ departments:
           (ST, SC, minorities, PH and others).
         tables:
           pradhan_mantri_awaas_yojana_gramin:
+            display_name: "District-wise PMAY-G Progress"
             source: storage:inputs/rural_development_department/awas/awas_pmayg_category_progress_raw_columns.csv
             format: csv
             metadata: storage:inputs/rural_development_department/awas/awas_pmayg_category_progress_raw_columns_metadata.csv
@@ -969,6 +991,7 @@ departments:
       like Mukhyamantri Kanya Sumangala Yojana.
     datasets:
       kanya_sumangla_portal:
+        display_name: "Kanya Sumangala Yojana Portal"
         category: CAT-3
         owner: Women and Child Development Department
         steward:
@@ -983,7 +1006,21 @@ departments:
           stage-wise assistance claims (birth, immunisation, Class 1, Class 6,
           Class 9 and higher education).
         field_dictionary: storage:inputs/women_and_child_development_department/kanya_sumangla_portal_field_dictionary.csv
+        table_display_names:
+          mksy_citizen_registration: "Citizen Registration"
+          mksy_citizen_profile: "Citizen Profile"
+          mksy_citizen_bank: "Citizen Bank Details"
+          mksy_citizen_aadhaar: "Citizen Aadhaar Details"
+          mksy_beneficiary_child: "Beneficiary Child"
+          mksy_stage_claim_common: "Stage Claims (Common)"
+          mksy_stage_1_birth: "Stage 1 - Birth"
+          mksy_stage_2_immunization: "Stage 2 - Immunisation"
+          mksy_stage_3_class_1: "Stage 3 - Class 1 Admission"
+          mksy_stage_4_class_6: "Stage 4 - Class 6 Admission"
+          mksy_stage_5_class_9: "Stage 5 - Class 9 Admission"
+          mksy_stage_6_higher_edu: "Stage 6 - Higher Education"
       pm_matru_vandana_yojana:
+        display_name: "Pradhan Mantri Matru Vandana Yojana (PMMVY)"
         category: CAT-3
         owner: Women and Child Development Department
         steward:
@@ -997,6 +1034,17 @@ departments:
           and husband identity, address and bank details, undertakings, document
           checklist, prior enrolment and field verification.
         field_dictionary: storage:inputs/women_and_child_development_department/pm_matru_vandana_yojana_field_dictionary.csv
+        table_display_names:
+          pmmvy_beneficiary_id: "Beneficiary Identity"
+          pmmvy_husband_id: "Husband Identity"
+          pmmvy_address: "Address"
+          pmmvy_application_details: "Application Details"
+          pmmvy_bank_account: "Bank Account"
+          pmmvy_prior_enrolment: "Prior Enrolment"
+          pmmvy_beneficiary_undertaking: "Beneficiary Undertaking"
+          pmmvy_husband_undertaking: "Husband Undertaking"
+          pmmvy_field_verification: "Field Verification"
+          pmmvy_checklist_docs: "Document Checklist"
   non_proprietary_data:
     name: Non-Proprietary Data
     datasets:
@@ -1023,6 +1071,7 @@ departments:
     name: Irrigation Department
     datasets:
       restoration_and_renovation_works:
+        display_name: "Restoration and Renovation Works"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1033,6 +1082,7 @@ departments:
           reporting periods, targets, progress, and workflow status.
         field_dictionary: storage:inputs/irrigation_dept/restoration_and_renovation_works/Monitoring_Management_System_Details(S17).csv
       irrigation_target_and_achievement:
+        display_name: "Irrigation Targets and Achievements"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1044,6 +1094,7 @@ departments:
           progress percentages.
         field_dictionary: storage:inputs/irrigation_dept/irrigation_target_and_achievement/irrigation_target_and_achievement.csv
       chief_minister_reference_cases_tracking:
+        display_name: "Chief Minister Reference Cases"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1054,6 +1105,7 @@ departments:
           including division, reporting period, case counts, and status.
         field_dictionary: storage:inputs/irrigation_dept/chief_minister_reference_cases_tracking/chief_minister_reference_cases_tracking.csv
       public_representatives_reference_cases_status:
+        display_name: "Public Representatives Reference Cases"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1065,6 +1117,7 @@ departments:
           and status.
         field_dictionary: storage:inputs/irrigation_dept/public_representatives_reference_cases_status/public_representatives_reference_cases_status.csv
       jal_shakti_minister_reference_cases_status:
+        display_name: "Jal Shakti Minister Reference Cases"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1075,6 +1128,7 @@ departments:
           Minister, including information received and pending counts.
         field_dictionary: storage:inputs/irrigation_dept/jal_shakti_minister_reference_cases_status/jal_shakti_minister_reference_cases_status.csv
       tail_end_canal_water_supply_progress:
+        display_name: "Tail-End Canal Water Supply Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1085,6 +1139,7 @@ departments:
           progress, including rabi and kharif coverage.
         field_dictionary: storage:inputs/irrigation_dept/tail_end_canal_water_supply_progress/tail_end_canal_water_supply_progress.csv
       canal_desilting_progress:
+        display_name: "Canal Desilting Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1095,6 +1150,7 @@ departments:
           progress, including physical and financial progress.
         field_dictionary: storage:inputs/irrigation_dept/canal_desilting_progress/canal_desilting_progress.csv
       inspection_buildings:
+        display_name: "Inspection Buildings"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1105,6 +1161,7 @@ departments:
           including buildings used, repairable, suitable for use, and occupied.
         field_dictionary: storage:inputs/irrigation_dept/inspection_buildings/inspection_buildings.csv
       organization_wise_revenue_collection:
+        display_name: "Organisation-wise Revenue Collection"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1116,6 +1173,7 @@ departments:
           achievement.
         field_dictionary: storage:inputs/irrigation_dept/organization_wise_revenue_collection/organization_wise_revenue_collection.csv
       budget_allocation_major_heads_4700_4701:
+        display_name: "Budget Allocation - Major Heads 4700 and 4701"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1127,6 +1185,7 @@ departments:
           expenditure.
         field_dictionary: storage:inputs/irrigation_dept/budget_allocation_major_heads_4700_4701/budget_allocation_major_heads_4700_4701.csv
       illegal_activities_fir:
+        display_name: "Illegal Activities (FIRs)"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1137,6 +1196,7 @@ departments:
           including tree cutting, FIR details, cases, and penalties.
         field_dictionary: storage:inputs/irrigation_dept/illegal_activities_fir/illegal_activities_fir.csv
       ponds_and_water_bodies_development_progress:
+        display_name: "Ponds and Water Bodies Development Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1147,6 +1207,7 @@ departments:
           progress, including filling from canals, tube wells, and small dams.
         field_dictionary: storage:inputs/irrigation_dept/ponds_and_water_bodies_development_progress/ponds_and_water_bodies_development_progress.csv
       national_green_tribunal_case_tracking:
+        display_name: "National Green Tribunal Cases"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1157,6 +1218,7 @@ departments:
           Tribunal, including completed and pending counts and hearing dates.
         field_dictionary: storage:inputs/irrigation_dept/national_green_tribunal_case_tracking/national_green_tribunal_case_tracking.csv
       mgnrega_irrigation_works:
+        display_name: "MGNREGA Irrigation Works"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1167,6 +1229,7 @@ departments:
           including proposed targets, project cost, and expenditure.
         field_dictionary: storage:inputs/irrigation_dept/mgnrega_irrigation_works/mgnrega_irrigation_works.csv
       inspection_reports:
+        display_name: "Inspection Reports"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1177,6 +1240,7 @@ departments:
           of divisions and sub-divisions inspected by each level.
         field_dictionary: storage:inputs/irrigation_dept/inspection_reports/inspection_reports.csv
       open_access_portals:
+        display_name: "Open Access Portals"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1187,7 +1251,11 @@ departments:
           and irrigation system directory, and contractor registration and
           management.
         field_dictionary: storage:inputs/irrigation_dept/open_access_portals/open_access_portals.csv
+        table_display_names:
+          irrigation_system_portal: "Irrigation System Portal"
+          contractor_management: "Contractor Management"
       flood_bulletin:
+        display_name: "Flood Bulletin"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1197,6 +1265,10 @@ departments:
           Field definitions for the daily flood bulletin, including river water
           levels, flood warnings, and rainfall information.
         field_dictionary: storage:inputs/irrigation_dept/flood_bulletin/flood_bulletin.csv
+        table_display_names:
+          abtract_daily_flood: "Daily Flood Abstract"
+          daily_river_level_flood_info: "Daily River Level and Flood Information"
+          rainfall_information_p_2: "Rainfall Information (P-2)"
   updasp:
     name: Uttar Pradesh Diversified Agriculture Support Project (UPDASP)
     description: >-
@@ -1206,6 +1278,7 @@ departments:
       state.
     datasets:
       crop_area_estimate:
+        display_name: "Crop Area Estimate"
         category: CAT-3
         owner: Project Coordination Unit, UPDASP
         steward: Additional Project Coordinator, UPDASP
@@ -1291,6 +1364,7 @@ departments:
       # table of the same name (department team, 2026-12-09) -- see README,
       # "Labour Department delivery — 2026-12".
       notice_of_occupation:
+        display_name: "Notice of Occupation"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction
@@ -1305,6 +1379,7 @@ departments:
           annual renewal of registration.
         field_dictionary: storage:inputs/labour_department/notice_of_occupation/notice_of_occupation.csv
       rooms_in_factory:
+        display_name: "Rooms in Factory"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction
@@ -1319,6 +1394,7 @@ departments:
           No. 1 [Rule 3(1)] of the Uttar Pradesh Factories Rules, 1950.
         field_dictionary: storage:inputs/labour_department/rooms_in_factory/rooms_in_factory.csv
       shops_and_commercial_establishment_registration:
+        display_name: "Shops and Commercial Establishment Registration"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction

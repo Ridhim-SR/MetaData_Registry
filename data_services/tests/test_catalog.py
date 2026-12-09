@@ -215,3 +215,34 @@ def test_shipped_catalog_is_valid():
         assert dataset.fields["api_available"] == "N"
         assert dataset.fields["owner"] == "Directorate of Sericulture"
         assert dataset.fields["dataset_description"]
+
+
+def test_table_display_names_are_read_for_a_field_dictionary_dataset():
+    [dept] = parse_catalog(
+        "departments:\n  welfare:\n    name: Social Welfare\n    datasets:\n      cmsvy:\n"
+        "        field_dictionary: storage:inputs/welfare/dict.csv\n"
+        "        table_display_names:\n"
+        "          cmsvy_bride: Bride Details\n"
+    )
+
+    assert dept.datasets[0].table_display_names == {"cmsvy_bride": "Bride Details"}
+
+
+@pytest.mark.parametrize(
+    "extra,message",
+    [
+        # `tables:` datasets already have a per-table display_name.
+        ("        tables:\n          works:\n            source: storage:inputs/w.txt\n"
+         "        table_display_names:\n          works: Works\n", "field_dictionary"),
+        ("        field_dictionary: storage:inputs/d.csv\n"
+         "        table_display_names:\n          Bride Table: Bride\n", "table id"),
+        ("        field_dictionary: storage:inputs/d.csv\n"
+         "        table_display_names:\n          cmsvy_bride:\n", "blank"),
+        ("        field_dictionary: storage:inputs/d.csv\n"
+         "        table_display_names: Bride\n", "mapping"),
+    ],
+    ids=["needs-field-dictionary", "not-a-table-id", "blank-name", "not-a-mapping"],
+)
+def test_bad_table_display_names_are_refused(extra, message):
+    with pytest.raises(CatalogError, match=message):
+        parse_catalog("departments:\n  welfare:\n    name: W\n    datasets:\n      cmsvy:\n" + extra)

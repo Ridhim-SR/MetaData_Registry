@@ -190,6 +190,8 @@ def _ingest_dataset(
                     f"elapsed_ms={(time.perf_counter() - check_started) * 1000:.1f}"
                 )
             outcomes.append(Outcome(label, "failed", detail=str(exc)))
+        if not dry_run:
+            outcomes.extend(_set_field_dictionary_display_names(storage, dept, ds, ds_slug, outcomes))
 
     def ingest_table(table) -> Outcome:
         table_id = f"{dept.id}.{ds_slug}.{lookups.slugify(table.name)}"
@@ -235,6 +237,55 @@ def _ingest_dataset(
             if table_id in successful_tables:
                 lookups.set_table_display_name(storage, table_id, table.display_name)
     return outcomes
+
+
+def _set_field_dictionary_display_names(
+    storage: ObjectStorage, dept: DepartmentEntry, ds: DatasetEntry, ds_slug: str, outcomes: list[Outcome]
+) -> list[Outcome]:
+    """Give a field-dictionary dataset's tables their display names.
+
+    Its tables come from the file, so catalog.yaml can't list them with a
+    `display_name`. Instead: a name in `table_display_names` wins; otherwise a
+    dataset with exactly ONE table lends that table its own display_name (the
+    table is the dataset); otherwise the table has none. Like every catalog
+    field, a name removed from catalog.yaml is cleared, not kept.
+
+    Runs on unchanged files too, so a renamed table shows up without
+    re-ingesting. Only rows whose name actually changes are written. Returns a
+    `failed` outcome per `table_display_names` key that matches no table, so a
+    typo is visible instead of silently labelling nothing."""
+
+    dataset_id = f"{dept.id}.{ds_slug}"
+    try:
+        registered = {
+            row["table_id"]: row
+            for row in (storage.read_csv(lookups.TABLES_PATH) if storage.exists(lookups.TABLES_PATH) else [])
+            if row.get("dataset_id") == dataset_id and not row.get("deleted")
+        }
+        ingested_now = [o.table_id for o in outcomes if o.ingest == "ingested" and o.table_id.startswith(f"{dataset_id}.")
+                        and not o.table_id.endswith("(field dictionary)")]
+        # This run's ingest is the current truth about which tables the file holds;
+        # an unchanged file means the registry already has it.
+        table_ids = ingested_now or list(registered)
+        if not table_ids:
+            return []
+        by_slug = {table_id[len(dataset_id) + 1:]: table_id for table_id in table_ids}
+        inherited = ds.fields.get("display_name", "") if len(table_ids) == 1 else ""
+
+        problems = [
+            Outcome(f"{dataset_id}.{slug}", "failed",
+                    detail=f"table_display_names: '{slug}' is not a table in this field dictionary "
+                           f"(tables: {', '.join(sorted(by_slug))})")
+            for slug in ds.table_display_names if slug not in by_slug
+        ]
+        for slug, table_id in by_slug.items():
+            wanted = ds.table_display_names.get(slug) or inherited
+            current = registered.get(table_id, {}).get("display_name") if table_id in registered else None
+            if current != wanted:
+                lookups.set_table_display_name(storage, table_id, wanted, missing_ok=True)
+        return problems
+    except Exception as exc:  # noqa: BLE001 -- a display name must never fail the dataset
+        return [Outcome(f"{dataset_id}.* (display names)", "failed", detail=str(exc))]
 
 
 def _tables_to_publish(

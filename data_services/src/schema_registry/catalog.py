@@ -57,6 +57,10 @@ class DatasetEntry:
     fields: dict = field(default_factory=dict)  # datasets.csv field -> value
     tables: list[TableEntry] = field(default_factory=list)
     field_dictionary: str | None = None  # one file describing several tables
+    # Field-dictionary datasets only: table id (as the file names it) ->
+    # display name. Their tables come from the file, so they can't carry a
+    # per-table `display_name` like `tables:` entries do.
+    table_display_names: dict[str, str] = field(default_factory=dict)
     allow_category_below_columns: bool = False
 
 
@@ -111,7 +115,7 @@ def parse_catalog(text: str) -> list[DepartmentEntry]:
             ds_where = f"{where}.datasets.{ds_name}"
             ds = _check_keys(
                 ds_where, ds or {},
-                set(_DATASET_FIELD_KEYS) | {"tables", "field_dictionary", "allow_category_below_columns"},
+                set(_DATASET_FIELD_KEYS) | {"tables", "field_dictionary", "allow_category_below_columns", "table_display_names"},
             )
             category = _text(ds.get("category"))
             if category and not _CATEGORY_RE.match(category):
@@ -133,6 +137,7 @@ def parse_catalog(text: str) -> list[DepartmentEntry]:
                 fields={csv_field: _text(ds.get(key)) for key, csv_field in _DATASET_FIELD_KEYS.items()},
                 field_dictionary=_text(ds.get("field_dictionary")) or None,
                 allow_category_below_columns=bool(ds.get("allow_category_below_columns", False)),
+                table_display_names=_table_display_names(ds_where, ds),
             )
 
             seen: dict[str, str] = {}
@@ -166,6 +171,35 @@ def parse_catalog(text: str) -> list[DepartmentEntry]:
         departments.append(entry)
 
     return departments
+
+
+def _table_display_names(where: str, ds: dict) -> dict[str, str]:
+    """`table_display_names` of a field-dictionary dataset, checked.
+
+    Keys are table ids exactly as the registry has them (the file's Dataset
+    Name, slugified); sync reports a key that matches no table in the file."""
+
+    raw = ds.get("table_display_names")
+    if raw is None:
+        return {}
+    where = f"{where}.table_display_names"
+    if not ds.get("field_dictionary"):
+        raise CatalogError(
+            f"{where}: only for a field_dictionary dataset -- a `tables:` entry takes its own `display_name`"
+        )
+    if not isinstance(raw, dict):
+        raise CatalogError(f"{where}: must be a mapping of table id -> display name")
+    names: dict[str, str] = {}
+    for table_id, display_name in raw.items():
+        table_id = str(table_id)
+        if lookups.slugify(table_id) != table_id:
+            raise CatalogError(
+                f"{where}.{table_id}: not a table id -- use '{lookups.slugify(table_id)}', as the registry names it"
+            )
+        if not _text(display_name):
+            raise CatalogError(f"{where}.{table_id}: display name is blank -- give one or remove the line")
+        names[table_id] = _text(display_name)
+    return names
 
 
 def load_catalog(path: str | Path) -> list[DepartmentEntry]:

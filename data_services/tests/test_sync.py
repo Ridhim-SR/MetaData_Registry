@@ -596,3 +596,85 @@ def test_check_openmetadata_reachable_fails_fast(monkeypatch):
     monkeypatch.setattr(requests, "get", _down)
     with pytest.raises(requests.exceptions.ConnectionError, match="isn't reachable"):
         sync_module._check_openmetadata_reachable("http://localhost:1/api")
+
+
+# --- display names for field-dictionary tables (2026-12-09) ---------------------
+# A field-dictionary dataset's tables come from the file, not from catalog.yaml,
+# so they can't carry a per-table `display_name`. A single-table dataset inherits
+# the dataset's display_name; a multi-table one lists its tables under
+# `table_display_names`.
+
+def _table_display_names(storage):
+    return {row["table_id"]: row.get("display_name", "") for row in storage.read_csv(lookups.TABLES_PATH)}
+
+
+def _dictionary(storage, path, *tables):
+    rows = b"".join(f"{table},{table}_id,Identifier,Text,Y\n".encode() for table in tables)
+    storage.write_bytes(path, b"Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N)\n" + rows)
+
+
+def test_single_table_field_dictionary_inherits_the_dataset_display_name(storage):
+    _dictionary(storage, "inputs/labour/rooms.csv", "rooms_in_factory")
+    catalog = parse_catalog(
+        "departments:\n  labour:\n    name: Labour\n    datasets:\n      rooms_in_factory:\n"
+        "        display_name: Rooms in Factory\n"
+        "        field_dictionary: storage:inputs/labour/rooms.csv\n"
+    )
+
+    sync(storage, catalog, client=_fake_client())
+
+    assert _table_display_names(storage)["labour.rooms_in_factory.rooms_in_factory"] == "Rooms in Factory"
+
+
+def test_multi_table_field_dictionary_takes_listed_names_and_does_not_inherit(storage):
+    _dictionary(storage, "inputs/welfare/dict.csv", "cmsvy_bride", "cmsvy_bank")
+    catalog = parse_catalog(
+        "departments:\n  welfare:\n    name: Social Welfare\n    datasets:\n      cmsvy:\n"
+        "        display_name: Mass Marriage Scheme\n"
+        "        field_dictionary: storage:inputs/welfare/dict.csv\n"
+        "        table_display_names:\n"
+        "          cmsvy_bride: Bride Details\n"
+    )
+
+    sync(storage, catalog, client=_fake_client())
+
+    names = _table_display_names(storage)
+    assert names["welfare.cmsvy.cmsvy_bride"] == "Bride Details"
+    # Several tables: the dataset's name would be wrong for each, so an unlisted one stays blank.
+    assert names["welfare.cmsvy.cmsvy_bank"] == ""
+
+
+def test_field_dictionary_display_names_apply_even_when_the_file_is_unchanged(storage):
+    _dictionary(storage, "inputs/labour/rooms.csv", "rooms_in_factory")
+    base = (
+        "departments:\n  labour:\n    name: Labour\n    datasets:\n      rooms_in_factory:\n"
+        "        field_dictionary: storage:inputs/labour/rooms.csv\n"
+    )
+    sync(storage, parse_catalog(base), client=_fake_client())
+    assert _table_display_names(storage)["labour.rooms_in_factory.rooms_in_factory"] == ""
+
+    named = base.replace("      rooms_in_factory:\n", "      rooms_in_factory:\n        display_name: Rooms in Factory\n")
+    outcomes = sync(storage, parse_catalog(named), client=_fake_client())
+
+    assert outcomes[0].ingest == "unchanged"
+    assert _table_display_names(storage)["labour.rooms_in_factory.rooms_in_factory"] == "Rooms in Factory"
+    # ...and removing it from the catalog clears it again, like every other catalog field.
+    sync(storage, parse_catalog(base), client=_fake_client())
+    assert _table_display_names(storage)["labour.rooms_in_factory.rooms_in_factory"] == ""
+
+
+def test_a_table_display_name_for_a_table_the_file_does_not_have_is_reported(storage):
+    _dictionary(storage, "inputs/welfare/dict.csv", "cmsvy_bride", "cmsvy_bank")
+    catalog = parse_catalog(
+        "departments:\n  welfare:\n    name: Social Welfare\n    datasets:\n      cmsvy:\n"
+        "        field_dictionary: storage:inputs/welfare/dict.csv\n"
+        "        table_display_names:\n"
+        "          cmsvy_brid: Bride Details\n"
+    )
+
+    outcomes = _by_table(sync(storage, catalog, client=_fake_client()))
+
+    typo = outcomes["welfare.cmsvy.cmsvy_brid"]
+    assert typo.ingest == "failed"
+    assert "table_display_names" in typo.detail
+    assert outcomes["welfare.cmsvy.cmsvy_bride"].ingest == "ingested", "the real tables still go through"
