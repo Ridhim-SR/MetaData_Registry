@@ -10,6 +10,8 @@ from metadata.generated.schema.entity.data.table import DataType, Table
 from metadata.ingestion.ometa.client import APIError
 
 from src.schema_registry.curate import CLASSIFICATION_LEVELS
+from src.schema_registry.add import add
+from src.schema_registry.catalog import load_catalog
 from src.schema_registry.openmetadata.publish import (
     _create_or_update,
     _extra_metadata_json,
@@ -21,6 +23,7 @@ from src.schema_registry.openmetadata.publish import (
 )
 from src.schema_registry.registry import lookups
 from src.schema_registry.pipeline import run
+from src.schema_registry.sync import sync
 from src.storage.local import LocalObjectStorage
 
 
@@ -570,6 +573,88 @@ def test_publish_table_reuses_existing_entities_instead_of_recreating(tmp_path):
     # and table are always create-or-update (dataset_description/category
     # on the database, columns on the table, can change on a later run)
     assert client.create_or_update.call_count == 2
+
+
+def test_republishing_replaces_column_tags_without_duplicates(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    client = _fake_client()
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    patches = [
+        call for call in client.client.patch.call_args_list
+        if call.kwargs["path"].startswith("/tables/")
+    ]
+    assert len(patches) == 2
+    tag_arrays = []
+    for patch in patches:
+        ops = json.loads(patch.kwargs["data"])
+        arrays = [
+            [tag["tagFQN"] for tag in op["value"]]
+            for op in ops
+            if op["path"].endswith("/tags")
+        ]
+        assert all(len(tags) == len(set(tags)) for tags in arrays)
+        tag_arrays.append(arrays)
+    assert tag_arrays[0] == tag_arrays[1]
+
+
+def test_add_generated_tags_reach_openmetadata_and_stay_unique(tmp_path, monkeypatch):
+    storage = LocalObjectStorage(tmp_path / "storage")
+    catalog = tmp_path / "catalog.yaml"
+    catalog.write_text(
+        "departments:\n  e2e_tag:\n    name: E2E Tag Test\n    datasets: {}\n",
+        encoding="utf-8",
+    )
+    source = tmp_path / "sample.txt"
+    source.write_text("work_id integer NOT NULL, free_text text")
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: True)
+    monkeypatch.setattr(
+        "src.schema_registry.ai_metadata.draft_tags",
+        lambda columns: [{"name": "free_text", "tag": "Remarks"}],
+    )
+
+    add(storage, catalog, str(source), "e2e_tag", "dataset", table="sample")
+    client = _bulk_fake_client()
+
+    first = sync(
+        storage, load_catalog(catalog), client=client, max_workers=1,
+        field_dictionary_workers=1, publish_workers=1,
+    )
+    assert [(outcome.ingest, outcome.publish) for outcome in first] == [("ingested", "published")]
+
+    def last_published_tag_arrays():
+        table_patches = [
+            call for call in client.client.patch.call_args_list
+            if call.kwargs["path"].startswith("/tables/")
+        ]
+        operations = json.loads(table_patches[-1].kwargs["data"])
+        arrays = [
+            [tag["tagFQN"] for tag in operation["value"]]
+            for operation in operations
+            if operation["path"].endswith("/tags")
+        ]
+        assert all(len(tags) == len(set(tags)) for tags in arrays)
+        return arrays
+
+    first_arrays = last_published_tag_arrays()
+    curated_path = lookups.latest_curated_snapshot_path(storage, "e2e_tag", "dataset", "sample")
+    curated_tags = {row["name"]: row["tag"] for row in storage.read_csv(curated_path)}
+    assert curated_tags == {"work_id": "Identifier", "free_text": "Remarks"}
+    assert first_arrays == [
+        ["FieldTag.Identifier", "MDSF.Internal"],
+        ["FieldTag.Remarks"],
+    ]
+
+    second = sync(
+        storage, load_catalog(catalog), client=client, max_workers=1,
+        field_dictionary_workers=1, publish_workers=1,
+    )
+    assert [(outcome.ingest, outcome.publish) for outcome in second] == [("unchanged", "published")]
+    assert last_published_tag_arrays() == first_arrays
 
 
 def test_ensure_classification_is_idempotent(tmp_path):

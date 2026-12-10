@@ -164,6 +164,7 @@ def parse_field_dictionary_text(
         re.sub(r"[^\w]+", "_", header.strip().lower()).strip("_"): header
         for header in (reader.fieldnames or [])
     }
+    tag_header = normalized_headers.get("tag")
     hindi_name_header = next(
         (normalized_headers[name] for name in _HINDI_NAME_HEADERS if name in normalized_headers),
         None,
@@ -208,7 +209,7 @@ def parse_field_dictionary_text(
         classification = (row.get("Classification") or row.get("classification") or "").strip()
         metadata: dict = {
             "business_description": (row.get("Data Description") or "").strip(),
-            "tag": (row.get("tag") or "").strip(),
+            "tag": (row.get(tag_header) or "").strip() if tag_header else "",
         }
         if classification:
             metadata["classification"] = classification
