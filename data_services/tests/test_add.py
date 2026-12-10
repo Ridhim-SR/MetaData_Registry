@@ -258,6 +258,126 @@ def test_field_dictionary_and_metadata_files(setup, monkeypatch):
     assert backup_calls == [True]
 
 
+def test_add_fills_only_missing_tags_and_preserves_original_metadata(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    source = tmp_path / "works.txt"
+    source.write_text("work_id integer, free_text text")
+    metadata = tmp_path / "works_metadata.csv"
+    original_metadata = (
+        "name,business_description,tag\n"
+        "work_id,Work identifier,Identifier\n"
+        "free_text,Department note,\n"
+    ).encode()
+    metadata.write_bytes(original_metadata)
+    calls = []
+
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: True)
+
+    def draft_tags(columns):
+        calls.append([column["name"] for column in columns])
+        return [{"name": "free_text", "tag": "Remarks"}]
+
+    monkeypatch.setattr("src.schema_registry.ai_metadata.draft_tags", draft_tags)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "vishwakarma", table="works", metadata_file=str(metadata))
+    add(storage, catalog, str(source), "pwd", "vishwakarma", table="works", metadata_file=str(metadata))
+
+    stored = storage.read_csv("inputs/pwd/vishwakarma/works_metadata.csv")
+    assert calls == [["free_text"]]
+    assert {row["name"]: row["tag"] for row in stored} == {
+        "work_id": "Identifier",
+        "free_text": "Remarks",
+    }
+    archived_metadata = [
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/metadata.csv")
+    ]
+    assert len(archived_metadata) == 2
+    assert all(storage.read_bytes(key) == original_metadata for key in archived_metadata)
+
+
+def test_add_keeps_existing_metadata_object_when_enriching(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    old_key = "inputs/pwd/vishwakarma/existing_metadata.csv"
+    original_metadata = (
+        "name,business_description\n"
+        "work_id,Work identifier\n"
+        "free_text,Department note\n"
+    ).encode()
+    storage.write_bytes(old_key, original_metadata)
+    catalog.write_text(
+        catalog.read_text().replace(
+            "format: postgres_ddl\n",
+            f"format: postgres_ddl\n            metadata: storage:{old_key}\n",
+        )
+    )
+    source = tmp_path / "works.txt"
+    source.write_text("work_id integer, free_text text")
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: True)
+    monkeypatch.setattr(
+        "src.schema_registry.ai_metadata.draft_tags",
+        lambda columns: [{"name": "free_text", "tag": "Remarks"}],
+    )
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "vishwakarma", table="vishwakarma_T")
+
+    assert storage.read_bytes(old_key) == original_metadata
+    (dept,) = load_catalog(catalog)
+    table = next(table for table in dept.datasets[0].tables if table.name == "vishwakarma_T")
+    assert table.metadata != f"storage:{old_key}"
+    new_key = table.metadata.removeprefix("storage:")
+    tags = {row["name"]: row["tag"] for row in storage.read_csv(new_key)}
+    assert tags == {"work_id": "Identifier", "free_text": "Remarks"}
+
+
+def test_add_generates_tags_in_a_field_dictionary_without_changing_archive(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    source = tmp_path / "dictionary.csv"
+    source.write_text(
+        "Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N),Tag\n"
+        "Works,application_no,Application number,Numeric,Y,\n"
+    )
+    original = source.read_bytes()
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "vishwakarma")
+
+    uploaded = storage.read_csv("inputs/pwd/vishwakarma/dictionary.csv")
+    assert uploaded[0]["Tag"] == "PII"
+    archived_source = next(
+        key for key in storage.list("intake/add/pwd/vishwakarma/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    )
+    assert storage.read_bytes(archived_source) == original
+
+
+def test_repeated_field_dictionary_add_reuses_its_existing_tag(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    source = tmp_path / "dictionary.csv"
+    source.write_text(
+        "Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N),Tag\n"
+        "Works,memo,Department note,Text,Y,\n"
+    )
+    calls = []
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: True)
+
+    def draft_tags(columns):
+        calls.append([column["name"] for column in columns])
+        return [{"name": "memo", "tag": "Remarks"}]
+
+    monkeypatch.setattr("src.schema_registry.ai_metadata.draft_tags", draft_tags)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "vishwakarma")
+    add(storage, catalog, str(source), "pwd", "vishwakarma")
+
+    assert calls == [["memo"]]
+    assert storage.read_csv("inputs/pwd/vishwakarma/dictionary.csv")[0]["Tag"] == "Remarks"
+
+
 @pytest.mark.parametrize("bad_department", ["PWD", "pwd dept"])
 def test_bad_department_id_is_refused(setup, bad_department):
     storage, catalog, ddl, _ = setup

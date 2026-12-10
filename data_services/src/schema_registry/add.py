@@ -24,11 +24,12 @@ Then commit catalog.yaml (open a PR) and run sync.
 """
 
 import argparse
+import csv
 import io
 import json
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from ruamel.yaml import YAML
@@ -36,7 +37,8 @@ from ruamel.yaml.comments import CommentedMap
 
 from src.schema_registry import inputs
 from src.schema_registry.catalog import parse_catalog
-from src.schema_registry.curate import validate_schema
+from src.schema_registry.curate import validate_schema, validate_tag
+from src.schema_registry.parsers.csv_schema_parser import _normalize_header
 from src.schema_registry.pipeline import parse_source
 from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
@@ -101,6 +103,292 @@ def _archive_submission(
 
 def guess_format(path: str) -> str:
     return "csv" if path.lower().endswith(".csv") else "postgres_ddl"
+
+
+def _current_metadata_ref(catalog_path: Path, department: str, dataset: str, table: str) -> str | None:
+    if not catalog_path.is_file():
+        return None
+    for dept in parse_catalog(catalog_path.read_text(encoding="utf-8")):
+        if dept.id != department:
+            continue
+        for ds in dept.datasets:
+            if ds.name == dataset:
+                return next((entry.metadata for entry in ds.tables if entry.name == table), None)
+    return None
+
+
+def _current_field_dictionary_ref(catalog_path: Path, department: str, dataset: str) -> str | None:
+    if not catalog_path.is_file():
+        return None
+    for dept in parse_catalog(catalog_path.read_text(encoding="utf-8")):
+        if dept.id == department:
+            return next(
+                (entry.field_dictionary for entry in dept.datasets if entry.name == dataset),
+                None,
+            )
+    return None
+
+
+def _previous_tags(storage: ObjectStorage, department: str, dataset: str, table: str) -> dict[str, str]:
+    try:
+        snapshot = lookups.latest_curated_snapshot_path(
+            storage, department, lookups.slugify(dataset), lookups.slugify(table)
+        )
+    except FileNotFoundError:
+        return {}
+    return {
+        row["name"]: (row.get("tag") or "").strip()
+        for row in storage.read_csv(snapshot)
+        if row.get("name")
+    }
+
+
+def _metadata_tags(metadata_bytes: bytes) -> dict[str, str]:
+    reader = csv.DictReader(io.StringIO(inputs.decode(metadata_bytes)))
+    headers = reader.fieldnames or []
+    header_by_name = {_normalize_header(header): header for header in headers}
+    name_header, tag_header = header_by_name.get("name"), header_by_name.get("tag")
+    if not name_header or not tag_header:
+        return {}
+    tags: dict[str, str] = {}
+    seen_names: set[str] = set()
+    for row in reader:
+        name = (row.get(name_header) or "").strip()
+        tag = (row.get(tag_header) or "").strip()
+        if name:
+            if name in seen_names:
+                raise ValueError(f"Metadata CSV contains more than one row for field {name!r}")
+            seen_names.add(name)
+        if name and tag:
+            tags[name] = tag
+    return tags
+
+
+def _catalog_bytes_from_ref(storage: ObjectStorage, ref: str, kind: str) -> tuple[bytes, str | None]:
+    if ref.startswith(inputs.STORAGE_SCHEME):
+        key = ref[len(inputs.STORAGE_SCHEME):].lstrip("/")
+        if not storage.exists(key):
+            raise FileNotFoundError(
+                f"Catalog {kind} '{key}' is missing from storage; restore it before adding this file."
+            )
+        return storage.read_bytes(key), key
+    path = Path(ref)
+    if not path.is_file():
+        raise FileNotFoundError(f"Catalog {kind} file does not exist: {ref}")
+    return path.read_bytes(), None
+
+
+def _tags_for_missing_columns(
+    columns: list[dict],
+    submitted_tags: dict[str, str],
+    previous_tags: dict[str, str],
+) -> dict[str, str]:
+    from src.schema_registry import ai_metadata
+
+    missing = []
+    for column in columns:
+        name = column["name"]
+        submitted = submitted_tags.get(name, "").strip()
+        previous = previous_tags.get(name, "").strip()
+        if submitted:
+            if not validate_tag(submitted):
+                raise ValueError(f"{name}: unknown tag {submitted!r}")
+        elif previous:
+            if not validate_tag(previous):
+                raise ValueError(f"{name}: existing tag {previous!r} is not in the approved vocabulary")
+        else:
+            missing.append(column)
+
+    if not missing:
+        return {}
+
+    model_available = ai_metadata.has_model_provider()
+    drafted = ai_metadata.draft_tags(missing) if model_available else []
+    drafted_names = [item["name"] for item in drafted]
+    if len(drafted_names) != len(set(drafted_names)):
+        raise ValueError("Tag model returned more than one result for a field")
+    unexpected_names = set(drafted_names) - {column["name"] for column in missing}
+    if unexpected_names:
+        raise ValueError(f"Tag model returned unknown field(s): {', '.join(sorted(unexpected_names))}")
+    resolved, _ = ai_metadata.apply_rules(missing, drafted)
+    tags = {column["name"]: column["tag"] for column in resolved if column.get("tag")}
+    untagged = [column["name"] for column in missing if column["name"] not in tags]
+    if untagged:
+        if model_available:
+            logger.warning(f"Tag model left these fields untagged; review manually: {', '.join(untagged)}")
+        else:
+            logger.warning(
+                "No tag model configured; rule-based tagging left these fields untagged: "
+                f"{', '.join(untagged)}. Set ANTHROPIC_API_KEY or TAG_GENERATION_CLI."
+            )
+    return tags
+
+
+def _metadata_with_tags(
+    columns: list[dict],
+    metadata_bytes: bytes | None,
+    previous_tags: dict[str, str],
+) -> bytes | None:
+    """Fill only absent tags while keeping every existing metadata value."""
+
+    if metadata_bytes is None:
+        headers = ["name", "tag"]
+        rows: list[dict[str, str]] = []
+        name_header, tag_header = "name", "tag"
+    else:
+        text = inputs.decode(metadata_bytes)
+        reader = csv.DictReader(io.StringIO(text))
+        headers = reader.fieldnames or []
+        normalized = [_normalize_header(header) for header in headers]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("Metadata CSV has duplicate headers after normalization")
+        header_by_name = dict(zip(normalized, headers))
+        name_header = header_by_name.get("name")
+        if not name_header:
+            raise ValueError("Metadata CSV must include a 'name' column to generate field tags")
+        tag_header = header_by_name.get("tag")
+        rows = list(reader)
+        if any(None in row and row[None] for row in rows):
+            raise ValueError("Metadata CSV has rows with more values than headers")
+        for row in rows:
+            row.setdefault(name_header, "")
+            if tag_header:
+                row.setdefault(tag_header, "")
+
+    rows_by_name: dict[str, dict[str, str]] = {}
+    for row in rows:
+        name = (row.get(name_header) or "").strip()
+        if not name:
+            continue
+        if name in rows_by_name:
+            raise ValueError(f"Metadata CSV contains more than one row for field {name!r}")
+        rows_by_name[name] = row
+
+    submitted_tags = {
+        name: (row.get(tag_header) or "").strip()
+        for name, row in rows_by_name.items()
+    } if tag_header else {}
+    generated = _tags_for_missing_columns(columns, submitted_tags, previous_tags)
+    retained = {
+        column["name"]: previous_tags[column["name"]]
+        for column in columns
+        if not submitted_tags.get(column["name"], "").strip()
+        and previous_tags.get(column["name"], "").strip()
+    }
+    tags_to_write = {**retained, **generated}
+    if not tags_to_write:
+        return metadata_bytes
+    if generated:
+        logger.info(f"Generated {len(generated)} missing field tag(s)")
+
+    if not tag_header:
+        tag_header = "tag"
+        headers.append(tag_header)
+    for column in columns:
+        name = column["name"]
+        tag = tags_to_write.get(name)
+        if not tag:
+            continue
+        row = rows_by_name.get(name)
+        if row is None:
+            row = {header: "" for header in headers}
+            row[name_header] = name
+            rows.append(row)
+            rows_by_name[name] = row
+        row[tag_header] = tag
+
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=headers, extrasaction="raise")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8")
+
+
+def _field_dictionary_with_tags(
+    storage: ObjectStorage,
+    department: str,
+    dataset: str,
+    text: str,
+    original_bytes: bytes,
+    existing_tags: dict[str, dict[str, str]],
+) -> bytes:
+    from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
+
+    parsed = parse_field_dictionary_text(text, require_mandatory_header=True)
+    reader = csv.DictReader(io.StringIO(text))
+    headers = reader.fieldnames or []
+    rows = list(reader)
+    normalized = [_normalize_header(header) for header in headers]
+    tag_header = dict(zip(normalized, headers)).get("tag")
+    generated_by_table: dict[str, dict[str, str]] = {}
+
+    for table_name, details in parsed.items():
+        metadata = details["business_metadata"]
+        submitted_tags = {
+            name: (values.get("tag") or "").strip()
+            for name, values in metadata.items()
+        }
+        generated = _tags_for_missing_columns(
+            details["columns"],
+            submitted_tags,
+            {
+                **_previous_tags(storage, department, dataset, table_name),
+                **existing_tags.get(table_name, {}),
+            },
+        )
+        if generated:
+            generated_by_table[table_name] = generated
+
+    generated_count = sum(len(tags) for tags in generated_by_table.values())
+    # Carry existing curated tags into a replacement dictionary as well, so
+    # a new blank cell cannot erase them before the next sync.
+    for table_name, details in parsed.items():
+        previous = {
+            **_previous_tags(storage, department, dataset, table_name),
+            **existing_tags.get(table_name, {}),
+        }
+        retained = {
+            name: tag for name, tag in previous.items()
+            if not (details["business_metadata"].get(name, {}).get("tag") or "").strip()
+        }
+        if retained:
+            generated_by_table.setdefault(table_name, {}).update(retained)
+    if not generated_by_table:
+        return original_bytes
+    if generated_count:
+        logger.info(
+            f"Generated {generated_count} missing field tag(s) for the field dictionary"
+        )
+    if not tag_header:
+        tag_header = "tag"
+        headers.append(tag_header)
+
+    for row in rows:
+        table_name = (row.get("Dataset Name") or "").strip()
+        field_name = (row.get("Dataset Field") or "").strip()
+        tag = generated_by_table.get(table_name, {}).get(field_name)
+        if tag and not (row.get(tag_header) or "").strip():
+            row[tag_header] = tag
+
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=headers, extrasaction="raise")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8")
+
+
+def _field_dictionary_tags(text: str) -> dict[str, dict[str, str]]:
+    from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
+
+    parsed = parse_field_dictionary_text(text, require_mandatory_header=True)
+    return {
+        table_name: {
+            name: (values.get("tag") or "").strip()
+            for name, values in details["business_metadata"].items()
+            if (values.get("tag") or "").strip()
+        }
+        for table_name, details in parsed.items()
+    }
 
 
 def _yaml() -> YAML:
@@ -222,11 +510,60 @@ def add(
     if metadata_path and metadata_path.name == source_path.name:
         raise ValueError("Source and metadata files must have different file names; they share one storage folder.")
 
+    catalog_path = Path(catalog_path)
+    source_upload_bytes = source_bytes
+    metadata_upload_path = metadata_path
+    metadata_upload_bytes = metadata_bytes
+    metadata_key = None
+    metadata_ref = None
+
     if table:
         # Same parse + check sync runs, so a bad file is refused here and
         # never replaces the good one already in inputs/.
         text = inputs.decode(source_bytes)
-        validate_schema(f"{department}.{dataset}.{table}", parse_source(department, table, file_format or guess_format(file), text))
+        columns = parse_source(department, table, file_format or guess_format(file), text)
+        validate_schema(f"{department}.{dataset}.{table}", columns)
+
+        existing_ref = _current_metadata_ref(catalog_path, department, dataset, table)
+        existing_key = None
+        existing_metadata = None
+        if existing_ref:
+            existing_metadata, existing_key = _catalog_bytes_from_ref(storage, existing_ref, "metadata")
+        base_metadata = metadata_bytes if metadata_path else existing_metadata
+        previous_tags = _previous_tags(storage, department, dataset, table)
+        if metadata_path and existing_metadata is not None:
+            previous_tags.update(_metadata_tags(existing_metadata))
+
+        enriched_metadata = _metadata_with_tags(
+            columns,
+            base_metadata,
+            previous_tags,
+        )
+        if metadata_path:
+            metadata_upload_bytes = enriched_metadata if enriched_metadata is not None else metadata_bytes
+            metadata_key = input_key(department, dataset, metadata_path.name)
+            metadata_ref = f"{inputs.STORAGE_SCHEME}{metadata_key}"
+        elif existing_ref and existing_key:
+            metadata_ref = existing_ref
+            if enriched_metadata != base_metadata:
+                existing_path = PurePosixPath(existing_key)
+                new_name = f"{existing_path.stem}_tagged_{uuid4().hex[:8]}{existing_path.suffix or '.csv'}"
+                metadata_upload_path = Path(new_name)
+                metadata_upload_bytes = enriched_metadata
+                metadata_key = input_key(department, dataset, new_name)
+                metadata_ref = f"{inputs.STORAGE_SCHEME}{metadata_key}"
+        elif existing_ref:
+            metadata_ref = existing_ref
+            if enriched_metadata != base_metadata:
+                metadata_upload_path = Path(PurePosixPath(existing_ref).name)
+                metadata_upload_bytes = enriched_metadata
+                metadata_key = input_key(department, dataset, metadata_upload_path.name)
+                metadata_ref = f"{inputs.STORAGE_SCHEME}{metadata_key}"
+        elif enriched_metadata is not None:
+            metadata_upload_path = Path(f"{source_path.stem}_metadata.csv")
+            metadata_upload_bytes = enriched_metadata
+            metadata_key = input_key(department, dataset, metadata_upload_path.name)
+            metadata_ref = f"{inputs.STORAGE_SCHEME}{metadata_key}"
     elif department == "irrigation_dept":
         # This export has no Table Name column values, so validate every
         # group against the reviewed table id (the dataset id here).
@@ -246,21 +583,26 @@ def add(
     elif not table:
         from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 
-        parse_field_dictionary_text(
-            inputs.decode(source_bytes),
-            label=file,
-            require_mandatory_header=True,
+        text = inputs.decode(source_bytes)
+        parse_field_dictionary_text(text, label=file, require_mandatory_header=True)
+        existing_tags = {}
+        existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+        if existing_ref:
+            existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+            existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
+        source_upload_bytes = _field_dictionary_with_tags(
+            storage, department, dataset, text, source_bytes, existing_tags,
         )
 
     source_key = input_key(department, dataset, Path(file).name)
-    metadata_key = input_key(department, dataset, Path(metadata_file).name) if metadata_file else None
-    catalog_path = Path(catalog_path)
+    if metadata_key and metadata_key == source_key:
+        raise ValueError("Source and metadata files must have different file names; they share one storage folder.")
     new_text, changes = update_catalog_text(
         catalog_path.read_text(encoding="utf-8") if catalog_path.exists() else "",
         department, dataset, f"{inputs.STORAGE_SCHEME}{source_key}",
         department_name=department_name, table=table,
         file_format=file_format or (guess_format(file) if table else None), schema=schema,
-        metadata_ref=f"{inputs.STORAGE_SCHEME}{metadata_key}" if metadata_key else None,
+        metadata_ref=metadata_ref,
     )
     changes = archived_changes + changes
 
@@ -273,9 +615,9 @@ def add(
             "`python3 -m src.storage.backup copy`, then retry the add."
         )
 
-    uploads = [(source_path, source_key, source_bytes)]
-    if metadata_path and metadata_key and metadata_bytes is not None:
-        uploads.append((metadata_path, metadata_key, metadata_bytes))
+    uploads = [(source_path, source_key, source_upload_bytes)]
+    if metadata_upload_path and metadata_key and metadata_upload_bytes is not None:
+        uploads.append((metadata_upload_path, metadata_key, metadata_upload_bytes))
     for local, key, data in uploads:
         storage.write_bytes(key, data)
         changes.insert(0, f"uploaded {local} -> {key} (sha256 {inputs.sha256(data)[:12]}...)")

@@ -1,4 +1,6 @@
 import csv
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -138,6 +140,59 @@ def test_apply_rules_preserves_explicit_approved_tags_but_rejects_unknown_tags()
     assert drafted[0]["tag"] == "Quantity"
     with pytest.raises(ValueError, match="unknown tag 'invented'"):
         ai_metadata.apply_rules(columns, [{"name": "free_text", "tag": "invented"}])
+
+
+def test_model_provider_prefers_anthropic_key_to_cli(monkeypatch):
+    seen = {}
+
+    def create(**kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(text='{"columns": []}')])
+
+    def fake_client_factory(api_key):
+        seen["api_key"] = api_key
+        return SimpleNamespace(messages=SimpleNamespace(create=create))
+
+    def unexpected_cli(*_args, **_kwargs):
+        pytest.fail("CLI should not run when the API key is configured")
+
+    fake_module = SimpleNamespace(Anthropic=fake_client_factory)
+    monkeypatch.setitem(sys.modules, "anthropic", fake_module)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("TAG_GENERATION_CLI", '["must-not-run"]')
+    monkeypatch.setattr(ai_metadata.subprocess, "run", unexpected_cli)
+
+    assert ai_metadata._model_text("prompt") == '{"columns": []}'
+    assert seen["api_key"] == "test-key"
+    assert seen["model"] == ai_metadata.MODEL
+
+
+def test_model_provider_uses_configured_cli_without_api_key(monkeypatch):
+    seen = {}
+
+    def run(command, **kwargs):
+        seen["command"] = command
+        seen.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout='{"columns": [{"name": "memo", "tag": "Remarks"}]}')
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("TAG_GENERATION_CLI", '["local-model","--prompt","{prompt}"]')
+    monkeypatch.setattr(ai_metadata.subprocess, "run", run)
+
+    assert ai_metadata.draft_tags([{"name": "memo", "data_type": "text"}]) == [
+        {"name": "memo", "tag": "Remarks"}
+    ]
+    assert seen["command"][:2] == ["local-model", "--prompt"]
+    assert "memo (text)" in seen["command"][2]
+    assert seen["input"] is None
+
+
+def test_model_provider_requires_configured_provider(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("TAG_GENERATION_CLI", "")
+
+    with pytest.raises(ai_metadata.ModelProviderUnavailable, match="TAG_GENERATION_CLI"):
+        ai_metadata.draft_tags([{"name": "memo", "data_type": "text"}])
 
 
 def test_writes_metadata_csv_next_to_raw_file(tmp_path, monkeypatch, capsys):

@@ -1,4 +1,4 @@
-"""Draft column descriptions and tags with Claude, for a person to review.
+"""Draft column descriptions and tags with a model, for a person to review.
 
     python3 -m src.schema_registry.ai_metadata samples/pwd_vishwakarma_full_raw_columns.txt
 
@@ -12,23 +12,11 @@
   A dataset's category is the HIGHEST across its tables, so take the maximum
   yourself when you enter it in catalog.yaml.
 
-Only field names and types are sent to Claude, never records. It is a manual
-step run ahead of `add`; the pipeline itself never calls it.
-Needs ANTHROPIC_API_KEY in .env.
-
-Agent fallback when the key is unavailable:
-  If an AI agent is asked to produce metadata with this module and
-  ANTHROPIC_API_KEY is unset, do not attempt an API call or stop with blank
-  descriptions. Parse the source schema, then follow the description, tag, and
-  privacy rules in `_prompt()` and `apply_rules()` to draft one plain
-  Indian-English sentence for every field, following the spelling and style
-  rules in `_prompt()`. Use only field definitions and supplied
-  documentation, never data records; do not guess at unclear terms, and say
-  when the source does not define them. Preserve field names and source order,
-  apply `category_floor()`, and write the usual `<raw file>_metadata.csv`
-  with `write_csv()`. Tell the user the descriptions were agent-authored and
-  need review. This is an instruction for the assigned agent, not an automatic
-  fallback implemented by the CLI.
+Only field names and types are sent to a model, never records. The API key is
+preferred; when it is absent, TAG_GENERATION_CLI may name a JSON-array command
+that reads the prompt on stdin and writes a JSON response to stdout.
+`add` uses this provider order to fill missing tags. If neither provider is
+configured, the shared deterministic tag rules still run.
 """
 
 import argparse
@@ -36,6 +24,7 @@ import csv
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -162,16 +151,96 @@ Fields:
 {fields}"""
 
 
-def draft(columns: list[dict], definitions: str | None) -> dict:
-    import anthropic  # not needed by the rest of the pipeline
+def _tag_prompt(columns: list[dict]) -> str:
+    fields = "\n".join(f"- {c['name']} ({c.get('data_type', 'unknown')})" for c in columns)
+    return f"""Classify these database fields using only their names and data types.
+Return JSON with a "columns" list containing one object per field:
+{{"name": <exact field name>, "tag": <approved tag or "">}}.
+Use only these tags: {", ".join(KNOWN_TAGS)}. Do not invent new tags.
+Use PII for direct person/account identifiers and Sensitive for sensitive
+personal attributes. Leave the tag empty when none fits. Do not include
+sample records or infer values from data.
 
-    reply = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"]).messages.create(
-        model=MODEL, max_tokens=16000, messages=[{"role": "user", "content": _prompt(columns, definitions)}]
+Fields:
+{fields}"""
+
+
+class ModelProviderUnavailable(RuntimeError):
+    """Neither an API key nor a configured CLI model is available."""
+
+
+def has_model_provider() -> bool:
+    return bool(
+        os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        or os.environ.get("TAG_GENERATION_CLI", "").strip()
     )
-    if reply.stop_reason == "max_tokens":
-        raise RuntimeError("Response was cut off; split the table into smaller files or raise max_tokens")
-    text = reply.content[0].text
-    return json.loads(text[text.index("{"): text.rindex("}") + 1])
+
+
+def _model_text(prompt: str, max_tokens: int = 16000) -> str:
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if api_key:
+        import anthropic  # not needed by the rest of the pipeline
+
+        reply = anthropic.Anthropic(api_key=api_key).messages.create(
+            model=MODEL, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}]
+        )
+        if reply.stop_reason == "max_tokens":
+            raise RuntimeError("Response was cut off; split the table into smaller files or raise max_tokens")
+        return reply.content[0].text
+
+    raw_command = os.environ.get("TAG_GENERATION_CLI", "").strip()
+    if not raw_command:
+        raise ModelProviderUnavailable(
+            "Tag generation needs ANTHROPIC_API_KEY or TAG_GENERATION_CLI; "
+            "rule-based tags can still be applied."
+        )
+    try:
+        command = json.loads(raw_command)
+    except json.JSONDecodeError as exc:
+        raise ValueError("TAG_GENERATION_CLI must be a JSON array of executable and arguments") from exc
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
+        raise ValueError("TAG_GENERATION_CLI must be a non-empty JSON array of non-empty strings")
+
+    uses_prompt_argument = any("{prompt}" in part for part in command)
+    command = [part.replace("{prompt}", prompt) for part in command]
+    result = subprocess.run(
+        command,
+        input=None if uses_prompt_argument else prompt,
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        timeout=180,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"TAG_GENERATION_CLI exited with status {result.returncode}")
+    return result.stdout
+
+
+def _response_json(text: str) -> dict:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("Model response did not contain a JSON object")
+    return json.loads(text[start:end + 1])
+
+
+def draft(columns: list[dict], definitions: str | None) -> dict:
+    return _response_json(_model_text(_prompt(columns, definitions)))
+
+
+def draft_tags(columns: list[dict]) -> list[dict]:
+    result = _response_json(_model_text(_tag_prompt(columns), max_tokens=4000))
+    drafted = result.get("columns")
+    if not isinstance(drafted, list):
+        raise ValueError('Model response must contain a "columns" list')
+    if any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("name"), str)
+        or not isinstance(item.get("tag", ""), str)
+        for item in drafted
+    ):
+        raise ValueError('Each model column result must contain a string "name" and optional string "tag"')
+    return drafted
 
 
 def apply_rules(columns: list[dict], drafted: list[dict]) -> tuple[list[dict], list[str]]:
@@ -243,7 +312,7 @@ def _main(argv: list[str]) -> int:
     definitions_file = Path(args.cat_definitions)
     definitions = definitions_file.read_text(encoding="utf-8") if definitions_file.is_file() else None
 
-    logger.info(f"Asking {MODEL} about {len(columns)} field(s) (names and types only)...")
+    logger.info(f"Asking the configured model about {len(columns)} field(s) (names and types only)...")
     result = draft(columns, definitions)
 
     drafted, changed = apply_rules(columns, result.get("columns", []))

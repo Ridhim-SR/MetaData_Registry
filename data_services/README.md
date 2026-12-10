@@ -237,6 +237,23 @@ The shared field-dictionary parser also accepts optional `Classification`
 and `Unit` columns. Do not include sample-value columns in the submitted
 metadata file.
 
+`add` fills tags only where the submission and the latest curated snapshot
+have no tag. It prefers `ANTHROPIC_API_KEY`; otherwise configure
+`TAG_GENERATION_CLI` as a JSON argument array. The command must return a JSON
+object with a `columns` array; pass `{prompt}` as an argument or let the command
+read the prompt from stdin. For example:
+
+```dotenv
+TAG_GENERATION_CLI=["copilot","-p","{prompt}"]
+```
+
+If neither model provider is configured, the shared deterministic tag rules
+still apply and any fields they cannot classify are logged for manual review.
+Tags must use the existing approved vocabulary; new taxonomy terms are not
+created from model output. The original source and metadata submission are
+archived byte-for-byte before enrichment. Run `sync` after reviewing the
+catalog change to publish the final tags.
+
 #### Irrigation source update handoff — 2026-11-05
 
 **Implemented and deployed to development**
