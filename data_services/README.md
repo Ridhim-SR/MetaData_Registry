@@ -910,6 +910,7 @@ Every run adds new files with the time in the name, so the full history stays. O
 - Renaming or removing a table leaves the old one in OpenMetadata: `TABLE_ID=<id> python3 -m src.schema_registry.openmetadata.delete_table` removes it there and marks the registry row deleted (re-ingesting the id brings it back).
 - A renamed column needs `allow_column_removal`, and its description doesn't carry over.
 - OpenMetadata 2.0.2 ignores a changed `dataTypeDisplay` on an existing column whose type is unchanged; `backfill_readable --publish --recreate` hard-deletes and republishes the table (with a backup in storage) to make a later readable type visible.
+- It also ignores a changed `displayName` (Hindi name) on an existing column, so `publish.py` PATCHes it, only when it differs from the stored one. Dev's bot policy (`DisplayName-Deny`) may refuse that edit: the publish then warns and sets everything else.
 - Columns marked `active: false` are still published.
 - Personal-data detection misses many names (e.g. `bride_name`, `groom_dob`, `account_no`). Check sensitive tables by hand.
 - Numeric precision/scale (e.g. `numeric(10,2)`) is kept in the curated file for Postgres column lists only, and isn't sent to OpenMetadata.

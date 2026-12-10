@@ -37,8 +37,8 @@ the rest from ``curate.auto_classify()``. Reviewed 2026-12-07; see README,
 "Labour Department delivery — 2026-12".
 
 **Sample values are preserved, not published.** ``Sample Value/Example`` holds
-production-looking records (names, a masked Aadhaar, mobile numbers, addresses).
-The CSV is the source of truth and keeps the column, so the values stay available
+production-looking records (names, a masked Aadhaar, mobile numbers, addresses);
+the department confirmed on 2026-12-10 that they are made up, not real. The CSV is the source of truth and keeps the column, so the values stay available
 in storage; the catalogue never shows it, because the shared field-dictionary
 parser does not read that header. ``Allowed Code sets/Values``, ``Length``,
 ``Field Label (English)`` and ``Availability (Public/Internal)`` are kept for the
@@ -253,7 +253,24 @@ REVIEWED_CLASSIFICATION: dict[str, dict[str, str]] = {
     },
 }
 
+# Hindi labels the department confirmed are wrong in their workbook, keyed
+# dataset -> field -> (label as written, label to publish). Only the exact
+# wrong text is replaced, so a revised workbook with a new label wins.
+#   * Shops ``application_id``: written "applicant name / application number",
+#     but it holds only the application number; the department confirmed
+#     (2026-12-10) it is the same field as Notice of Occupation's, "आवेदन संख्या".
+REVIEWED_HINDI_LABELS: dict[str, dict[str, tuple[str, str]]] = {
+    "shops_and_commercial_establishment_registration": {
+        "application_id": ("आवेदक का नाम / आवेदन संख्या", "आवेदन संख्या"),
+    },
+}
+
 _SCALE_TEXT = re.compile(r"^\d+\s*,\s*\d+$")
+
+
+def _reviewed_hindi_label(dataset: str, field_name: str, label: str) -> str:
+    wrong, right = REVIEWED_HINDI_LABELS.get(dataset, {}).get(field_name, ("", ""))
+    return right if wrong and label == wrong else label
 
 
 def _reviewed_level(dataset: str, field_name: str) -> str:
@@ -362,8 +379,11 @@ def _rows_for_dataset(workbook, config: DatasetConfig) -> list[dict[str, str]]:
             # The shared parser's grouping key: the one table, named after the dataset.
             "Dataset Name": config.dataset,
             "Dataset Field": name,
-            "name_hindi": _cell(row, index["Field Label (Hindi/Regional Language)"])
-            if "Field Label (Hindi/Regional Language)" in index else "",
+            "name_hindi": _reviewed_hindi_label(
+                config.dataset, name,
+                _cell(row, index["Field Label (Hindi/Regional Language)"])
+                if "Field Label (Hindi/Regional Language)" in index else "",
+            ),
             "Data Description": _cell(row, index[_DESCRIPTION_HEADER]),
             "Format": _format_with_length(
                 _cell(row, index[_FORMAT_HEADER]),
