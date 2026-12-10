@@ -1424,3 +1424,87 @@ def test_unit_does_not_change_the_numeric_data_type_display():
 
     assert _unwrap(column.dataTypeDisplay) == "Numeric"
     assert _unwrap(column.dataType) == DataType.NUMERIC
+
+
+def _client_keeping_old_column_display_names(old: dict[str, str]):
+    """OpenMetadata 2.0.2's table PUT ignores a changed `displayName` on an
+    existing column (verified live 2026-12-10: Shops `application_id` kept its
+    old Hindi name after a re-publish). This client echoes the request back
+    the same way, except the named columns keep their stored display name."""
+
+    client = _fake_client()
+    echo = client.create_or_update.side_effect
+
+    def _create_or_update(request):
+        entity = echo(request)
+        if type(request).__name__ == "CreateTableRequest":
+            entity.columns = [
+                column.model_copy(update={"displayName": old[_unwrap(column.name)]})
+                if _unwrap(column.name) in old else column
+                for column in request.columns
+            ]
+        return entity
+
+    client.create_or_update.side_effect = _create_or_update
+    return client
+
+
+def _set_column_hindi_name(storage, column_index: int, name_hindi: str) -> None:
+    curated_path = storage.list("department/pwd/vishwakarma/tbd_confirm_with_pwd/curated/schemas/")[-1]
+    rows = storage.read_csv(curated_path)
+    rows[column_index]["name_hindi"] = name_hindi
+    storage.write_csv(curated_path, rows)
+
+
+def _table_patch_ops(client) -> list[list[dict]]:
+    return [
+        json.loads(call.kwargs["data"])
+        for call in client.client.patch.call_args_list
+        if call.kwargs["path"].startswith("/tables/")
+    ]
+
+
+def test_publish_table_patches_a_changed_column_hindi_name(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    _set_column_hindi_name(storage, 0, "आवेदन संख्या")
+    client = _client_keeping_old_column_display_names({"sno": "आवेदक का नाम / आवेदन संख्या"})
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    ops = _table_patch_ops(client)[-1]
+    assert {"op": "add", "path": "/columns/0/displayName", "value": "आवेदन संख्या"} in ops
+
+
+def test_publish_table_does_not_resend_an_unchanged_column_hindi_name(tmp_path):
+    """Dev's bot policy denies EditDisplayName; an edit that changes nothing
+    must not be sent, or every re-publish would trip it."""
+
+    storage = _ingested_storage(tmp_path)
+    _set_column_hindi_name(storage, 0, "क्रमसं०")
+    client = _fake_client()  # echoes the request: the stored name already matches
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert not any(op["path"].endswith("/displayName") for ops in _table_patch_ops(client) for op in ops)
+
+
+def test_denied_column_hindi_name_patch_still_sets_tags_and_descriptions(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    _set_column_hindi_name(storage, 0, "आवेदन संख्या")
+    client = _client_keeping_old_column_display_names({"sno": "पुराना"})
+
+    def patch(path, data):
+        if path.startswith("/tables/") and any(op["path"].endswith("/displayName") for op in json.loads(data)):
+            raise _DENIED
+
+    client.client.patch.side_effect = patch
+
+    result = publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    assert result["column_count"] == 3
+    first, retry = _table_patch_ops(client)
+    assert any(op["path"] == "/columns/0/displayName" for op in first)
+    assert not any(op["path"].endswith("/displayName") for op in retry)
+    assert [op["path"] for op in retry if op["path"].endswith("/tags")] == [
+        "/columns/0/tags", "/columns/1/tags", "/columns/2/tags",
+    ]

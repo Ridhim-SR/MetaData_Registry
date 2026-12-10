@@ -821,15 +821,22 @@ def _patch_table_fields(
     * The PUT ignores a changed `description` on an existing column (verified
       live: a re-publish left the old text in place), so a department's
       corrected description would never reach the catalogue.
+    * The same holds for a column's `displayName` (its Hindi name; verified
+      live 2026-12-10: Shops `application_id` kept its old label).
 
     Match columns by name against the entity the server returned (its order,
     not ours). Tags are always sent, so clearing them really clears them; a
     description is only sent when the curated snapshot has one, because a
     blank cell means "not answered" (the snapshot's carry-forward already
-    keeps the previous text). The extension and column fields share one patch
-    request to avoid an extra round trip per table."""
+    keeps the previous text). A column display name is sent only when it
+    differs from the stored one: Dev's bot policy denies EditDisplayName, and
+    a no-op edit would trip it on every re-publish. If the edit is denied, the
+    patch is retried without any display name so tags and descriptions still
+    land. The extension and column fields share one patch request to avoid an
+    extra round trip per table."""
 
-    server_names = [str(_unwrap(c.name)) for c in (getattr(table, "columns", None) or [])]
+    server_columns = [c for c in (getattr(table, "columns", None) or []) if c is not None]
+    server_names = [str(_unwrap(c.name)) for c in server_columns]
     fields = {
         "extension": {
             EXTRA_METADATA_PROPERTY: _extra_metadata_json(curated_columns, curated_path),
@@ -846,14 +853,24 @@ def _patch_table_fields(
         description = _unwrap(getattr(column, "description", None)) or ""
         if description:
             fields[f"columns/{index}/description"] = description
+        column_display = _unwrap(getattr(column, "displayName", None)) or ""
+        stored_display = _unwrap(getattr(server_columns[index], "displayName", None)) or ""
+        if column_display and column_display != stored_display:
+            fields[f"columns/{index}/displayName"] = column_display
     patch = [{"op": "add", "path": f"/{field}", "value": value} for field, value in fields.items()]
+    display_fields = [field for field in fields if field.endswith("displayName")]
     try:
         _patch_entity(client, "/tables", _unwrap(table.id), patch)
     except Exception as exc:  # noqa: BLE001
-        if not display_name or not _is_denied(exc):
+        if not display_fields or not _is_denied(exc):
             raise
-        logger.warning(_display_name_denied("table", _fqn(table), display_name))
-        fields.pop("displayName")
+        if display_name:
+            logger.warning(_display_name_denied("table", _fqn(table), display_name))
+        for field in display_fields:
+            if field != "displayName":
+                column_name = server_names[int(field.split("/")[1])]
+                logger.warning(_display_name_denied("column", f"{_fqn(table)}.{column_name}", fields[field]))
+            fields.pop(field)
         patch = [{"op": "add", "path": f"/{field}", "value": value} for field, value in fields.items()]
         _patch_entity(client, "/tables", _unwrap(table.id), patch)
 

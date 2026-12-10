@@ -345,3 +345,48 @@ def test_reviewed_classification_has_no_silently_overwritten_keys():
         names = [key.value for key in fields.keys]
         repeated = sorted({name for name in names if names.count(name) > 1})
         assert not repeated, f"{dataset_key.value}: labelled twice: {repeated}"
+
+
+SHOPS = labour_xlsx.DatasetConfig(
+    dataset="shops_and_commercial_establishment_registration",
+    name="Shops",
+    workbook="book.xlsx",
+    first_field="application_id",
+    field_count=1,
+)
+
+
+def test_the_shops_application_id_hindi_label_is_corrected(tmp_path):
+    """The Shops workbook labels application_id 'applicant name / application
+    number'; the department confirmed (2026-12-10) it is the same field as Notice
+    of Occupation's application_id, labelled 'आवेदन संख्या'."""
+
+    path = _write_workbook(tmp_path, [_row("application_id", hindi="आवेदक का नाम / आवेदन संख्या")])
+
+    [record] = labour_xlsx._rows_for_dataset(labour_xlsx._load_workbook(path), SHOPS)
+
+    assert record["name_hindi"] == "आवेदन संख्या"
+
+
+def test_a_label_the_department_has_since_changed_is_kept(tmp_path):
+    """The correction replaces only the exact wrong text: a revised workbook
+    carrying a new label is the department's answer and wins."""
+
+    path = _write_workbook(tmp_path, [_row("application_id", hindi="नया लेबल")])
+
+    [record] = labour_xlsx._rows_for_dataset(labour_xlsx._load_workbook(path), SHOPS)
+
+    assert record["name_hindi"] == "नया लेबल"
+
+
+@REAL
+def test_application_id_has_one_hindi_label_across_the_real_workbooks(tmp_path):
+    written = labour_xlsx.convert_all(DATASETS_ROOT, tmp_path)
+
+    def label(dataset):
+        with written[dataset].open(encoding="utf-8", newline="") as handle:
+            return next(r["name_hindi"] for r in csv.DictReader(handle)
+                        if r["Dataset Field"] == "application_id")
+
+    assert label("shops_and_commercial_establishment_registration") == \
+        label("notice_of_occupation") == "आवेदन संख्या"
