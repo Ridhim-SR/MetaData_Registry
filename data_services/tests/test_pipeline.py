@@ -97,12 +97,12 @@ def test_run_with_openmetadata_client_publishes_in_the_same_call(tmp_path):
 
     assert result["openmetadata"]["fully_qualified_name"] == "pwd.vishwakarma.public.t1"
     assert result["openmetadata"]["column_count"] == 2
-    # service, database, schema, table + the "MDSF" classification and its
-    # 7 level tags. No "FieldTag" classification is created any more: with
-    # auto-tagging off and no metadata file submitted, no column carries a
-    # tag, so there is nothing to ensure. (_ingested_storage in
-    # test_openmetadata_publish.py covers the tagged case.)
-    assert client.create_or_update.call_count == 12
+    # service, database, schema, table. No "FieldTag" classification is
+    # created: with no metadata file submitted, no column carries a tag, so
+    # there is nothing to ensure. A column's MDSF level is a column custom
+    # property, not a tag, so no "MDSF" classification is created either.
+    # (_ingested_storage in test_openmetadata_publish.py covers the tagged case.)
+    assert client.create_or_update.call_count == 4
 
 
 def test_run_without_openmetadata_client_skips_publish(tmp_path):
