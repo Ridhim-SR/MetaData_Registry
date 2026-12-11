@@ -85,6 +85,18 @@ def setup(host_port: str, jwt_token: str) -> None:
                 json=patch,
                 timeout=_TIMEOUT,
             )
+            if resp.status_code == 403:
+                # sync runs this on every connect: a bot without the right to
+                # edit entity types must not stop every department's sync.
+                # Values still publish (OpenMetadata stores a column's extension
+                # either way); an admin adds the property once.
+                logger.error(
+                    f"Not allowed to add '{property_name}' to the {entity} entity type "
+                    f"({resp.status_code} {resp.text}). Publishing continues. Ask an OpenMetadata "
+                    f"admin to run `python -m src.schema_registry.openmetadata.setup_custom_properties` "
+                    f"once with an admin token."
+                )
+                continue
             if not resp.ok:
                 logger.error(f"Failed to add '{property_name}': {resp.status_code} {resp.text}")
             resp.raise_for_status()

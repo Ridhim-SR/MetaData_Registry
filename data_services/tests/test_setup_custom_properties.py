@@ -65,3 +65,21 @@ def test_setup_skips_the_column_property_when_it_exists():
     patch_call = _run_setup(existing={"column-type": ["classification"]})
 
     assert not [c for c in patch_call.call_args_list if c.args[0].endswith("/column-type")]
+
+
+def test_setup_carries_on_when_the_server_refuses_to_add_a_property():
+    """sync runs setup() on every connect. If the bot isn't allowed to edit an
+    entity type (HTTP 403), that must not stop every department's sync: log
+    it and keep going -- the property can be added once by an admin."""
+
+    refused = MagicMock(ok=False, status_code=403, text="Principal ingestion-bot is not authorized")
+    refused.raise_for_status.side_effect = scp.requests.HTTPError("403 Forbidden")
+
+    def patch_call(url, **kwargs):
+        return refused if url.endswith("/column-type") else _response({})
+
+    with patch.object(scp.requests, "get", side_effect=_fake_get()), \
+            patch.object(scp.requests, "patch", side_effect=patch_call) as patched:
+        scp.setup("http://om/api", "token")  # must not raise
+
+    assert any(c.args[0].endswith("/column-type") for c in patched.call_args_list)
