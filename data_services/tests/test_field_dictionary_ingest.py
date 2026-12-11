@@ -252,10 +252,11 @@ def _write_dictionary_with_personal(tmp_path, rows):
     return str(path)
 
 
-def test_personal_data_column_is_tagged_by_the_privacy_rules_not_the_cell(tmp_path):
-    """The file's `Personal Data (Y/N)` answer must not land as a column tag.
-    The column is still tagged PII: the run fills blank tags itself, and the
-    shared privacy rule recognises an Aadhaar number from the column name."""
+def test_personal_data_column_is_classified_but_not_tagged_by_ingest(tmp_path):
+    """The ingest step writes only name + business_description: the file's
+    `Personal Data (Y/N)` answer must not land as a column tag. Classification
+    still comes from curate.py's own PII rules; the tag stays blank, because
+    auto-tagging from the column name is switched off."""
 
     storage = LocalObjectStorage(tmp_path / "storage")
     lookups.register_department(storage, "welfare", "Social Welfare Department")
@@ -266,15 +267,16 @@ def test_personal_data_column_is_tagged_by_the_privacy_rules_not_the_cell(tmp_pa
 
     results = run_field_dictionary(department="welfare", dataset="cmsvy", source_file=source, storage=storage)
 
-    assert results["t1"]["columns"][0]["tag"] == "PII"
+    assert results["t1"]["columns"][0]["tag"] == ""
     assert results["t1"]["columns"][0]["classification"] == "PII"
 
 
-def test_personal_data_no_still_gets_a_generated_tag(tmp_path):
-    """Personal Data = N says nothing about the tag. The run fills the blank
-    tag from the shared rules (tender_cost -> Financial), and `classification`
-    is still derived by the MDSF rules, so the column is never left
-    unclassified."""
+def test_personal_data_no_leaves_the_tag_blank(tmp_path):
+    """Personal Data = N used to hand the column to the auto-tagger, which
+    tagged tender_cost Financial from its name. Auto-tagging is switched off,
+    so an answer the department did not give is simply blank -- while
+    `classification` is still derived by the MDSF rules, so the column is
+    never left unclassified."""
 
     storage = LocalObjectStorage(tmp_path / "storage")
     lookups.register_department(storage, "welfare", "Social Welfare Department")
@@ -285,7 +287,7 @@ def test_personal_data_no_still_gets_a_generated_tag(tmp_path):
 
     results = run_field_dictionary(department="welfare", dataset="cmsvy", source_file=source, storage=storage)
 
-    assert results["t1"]["columns"][0]["tag"] == "Financial"
+    assert results["t1"]["columns"][0]["tag"] == ""
     assert results["t1"]["columns"][0]["classification"] == "Financial"
 
 
@@ -333,8 +335,8 @@ def test_tag_column_reaches_the_published_column(tmp_path):
     assert results["t1"]["columns"][0]["classification"] != ""
 
 
-def test_blank_tag_cell_is_filled_by_the_tagger(tmp_path):
-    """A blank cell means "not answered", so the run generates the tag."""
+def test_blank_tag_cell_leaves_the_tag_blank(tmp_path):
+    """A blank cell means "not answered", and must not turn into a tag."""
     storage = LocalObjectStorage(tmp_path / "storage")
     lookups.register_department(storage, "welfare", "Social Welfare Department")
     source = _write_dictionary_with_tag(
@@ -345,7 +347,7 @@ def test_blank_tag_cell_is_filled_by_the_tagger(tmp_path):
     results = run_field_dictionary(department="welfare", dataset="cmsvy", source_file=source, storage=storage)
 
     assert results["t1"]["status"] == "ok"
-    assert results["t1"]["columns"][0]["tag"] == "PII"
+    assert results["t1"]["columns"][0]["tag"] == ""
 
 
 def test_unknown_tag_fails_that_table_instead_of_leaking_a_new_ones(tmp_path):

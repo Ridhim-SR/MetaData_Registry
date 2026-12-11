@@ -223,30 +223,6 @@ def _parse_business_metadata(text: str) -> dict[str, dict]:
     return _business_metadata_from_rows(rows)
 
 
-def _fill_blank_tags(table_id: str, raw_columns: list[dict], business_metadata: dict[str, dict]) -> None:
-    """Tag every column that is still untagged after the merge, in place.
-
-    Departments do not send tags, so this is where a table gets them the
-    first time it is processed (see tagging.py). Only blank columns go to the
-    tagger: a submitted or carried-forward tag is never touched, and
-    curate_schema() still validates those with its own message. Generated
-    tags land in the curated snapshot, so later runs carry them forward."""
-
-    from src.schema_registry.tagging import fill_missing_tags
-
-    blank = [
-        column for column in raw_columns
-        if not (business_metadata.get(column["name"], {}).get("tag") or "").strip()
-    ]
-    if not blank:
-        return
-    generated = fill_missing_tags(blank, {}, {})
-    for name, tag in generated.items():
-        business_metadata.setdefault(name, {})["tag"] = tag
-    if generated:
-        logger.info(f"{table_id}: generated {len(generated)} missing field tag(s)")
-
-
 def _previous_curated_columns(
     storage: ObjectStorage, department_id: str, dataset_slug: str, table_slug: str
 ) -> list[dict] | None:
@@ -462,16 +438,16 @@ def run(
                 # it; anything this run's submitted metadata file answers is
                 # put back by the merge.
                 #
-                # `tag` is deliberately NOT popped. _fill_blank_tags() would
-                # re-generate it from the rules, silently replacing every
-                # reviewed or hand-set tag on the next `sync --reclassify`
-                # (and publish JSON-Patches each column's tags, so
-                # OpenMetadata would follow). A tag changes only by
-                # submitting a file that says so.
+                # `tag` is deliberately NOT popped any more. Auto-tagging
+                # was switched off in curate_schema(), so there is no rule
+                # left to restore it with: popping it would silently delete
+                # every reviewed tag on the next `sync --reclassify`, and
+                # because publish JSON-Patches each column's tags those
+                # labels would then disappear from OpenMetadata too. A tag
+                # now changes only by submitting a file that says so.
                 for meta in business_metadata.values():
                     meta.pop("classification", None)
             business_metadata = _merge_business_metadata(business_metadata, submitted_metadata)
-            _fill_blank_tags(table_id, raw_columns, business_metadata)
 
             curated_columns = curate_schema(raw_columns, business_metadata)
 

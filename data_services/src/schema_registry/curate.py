@@ -423,11 +423,6 @@ def curate_schema(
         # created as-is in OpenMetadata (a made-up tag, or a glossary term
         # whose "." breaks its own FQN).
         #
-        # curate_schema() itself does not tag. Blank tags are filled before
-        # it is called, by pipeline._fill_blank_tags() through tagging.py
-        # (2026-12-11): once, the first time a table is processed, and then
-        # carried forward. The history of why guessing moved out of here:
-        #
         # AUTO-TAGGING IS SWITCHED OFF. A tag used to be guessed from the
         # column name when the submitted metadata did not carry one; that
         # made the same column's tag depend on who ran the ingest last, and

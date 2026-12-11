@@ -71,8 +71,9 @@ def test_run_with_postgres_ddl_format(tmp_path):
 
     curated = storage.read_csv(result["curated_path"])
     assert curated[0]["table_id"] == "pwd.vishwakarma.tbd_confirm_with_pwd"
-    # No metadata file was submitted, so run() generated the tag itself.
-    assert curated[1]["tag"] == "Financial"
+    # No metadata file was submitted and curate no longer guesses a tag
+    # from the column name, so total_cost is blank rather than Financial.
+    assert curated[1]["tag"] == ""
 
 
 def test_run_with_openmetadata_client_publishes_in_the_same_call(tmp_path):
@@ -97,9 +98,11 @@ def test_run_with_openmetadata_client_publishes_in_the_same_call(tmp_path):
     assert result["openmetadata"]["fully_qualified_name"] == "pwd.vishwakarma.public.t1"
     assert result["openmetadata"]["column_count"] == 2
     # service, database, schema, table + the "MDSF" classification and its
-    # 7 level tags + the "FieldTag" classification and the one field tag the
-    # run generated for total_cost (Financial).
-    assert client.create_or_update.call_count == 14
+    # 7 level tags. No "FieldTag" classification is created any more: with
+    # auto-tagging off and no metadata file submitted, no column carries a
+    # tag, so there is nothing to ensure. (_ingested_storage in
+    # test_openmetadata_publish.py covers the tagged case.)
+    assert client.create_or_update.call_count == 12
 
 
 def test_run_without_openmetadata_client_skips_publish(tmp_path):
@@ -749,46 +752,3 @@ def test_a_field_dictionary_can_supply_the_hindi_name(tmp_path):
     curated = storage.read_csv(result["curated_path"])
     assert curated[0]["name_hindi"] == "क्रमसं०"
     assert curated[0]["business_description"] == "Row serial number in the portal export."
-
-
-# --- blank field tags are filled the first time a table is processed --------
-
-
-def _run_tagging_table(tmp_path, storage, ddl, metadata=None):
-    ddl_file = tmp_path / "tagging.txt"
-    ddl_file.write_text(ddl)
-    metadata_file = None
-    if metadata is not None:
-        metadata_file = tmp_path / "tagging_metadata.csv"
-        metadata_file.write_text(metadata)
-    result = run(
-        department="pwd", dataset="vishwakarma", table_name="works", source_file=str(ddl_file),
-        storage=storage, source_format="postgres_ddl",
-        business_metadata_file=str(metadata_file) if metadata_file else None,
-    )
-    return {row["name"]: row["tag"] for row in storage.read_csv(result["curated_path"])}
-
-
-def test_run_fills_a_blank_tag_from_the_rules(tmp_path):
-    storage = _storage_with_department(tmp_path)
-    tags = _run_tagging_table(tmp_path, storage, "sno integer, total_cost double precision")
-    assert tags["total_cost"] == "Financial"
-
-
-def test_run_keeps_a_tag_from_the_metadata_file(tmp_path):
-    storage = _storage_with_department(tmp_path)
-    tags = _run_tagging_table(tmp_path, storage, "total_cost double precision", "name,tag\ntotal_cost,Quantity\n")
-    assert tags["total_cost"] == "Quantity"
-
-
-def test_run_keeps_the_previous_snapshot_tag(tmp_path):
-    storage = _storage_with_department(tmp_path)
-    _run_tagging_table(tmp_path, storage, "total_cost double precision", "name,tag\ntotal_cost,Quantity\n")
-    tags = _run_tagging_table(tmp_path, storage, "total_cost double precision")
-    assert tags["total_cost"] == "Quantity"
-
-
-def test_run_leaves_an_untaggable_column_blank(tmp_path):
-    storage = _storage_with_department(tmp_path)
-    tags = _run_tagging_table(tmp_path, storage, "zzz_misc text")
-    assert tags["zzz_misc"] == ""
