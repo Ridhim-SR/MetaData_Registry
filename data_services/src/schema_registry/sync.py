@@ -72,6 +72,49 @@ def _latest_archived_sha(storage: ObjectStorage, prefix: str, metadata: bool) ->
     return storage.read_bytes(files[-1]).decode().split()[0] if files else None
 
 
+def _taggable_blank_count(storage: ObjectStorage, dept_id: str, ds_slug: str, table_slug: str) -> int:
+    """How many blank tags in the table's latest curated snapshot the shared
+    rules could fill now -- 0 when the table has no snapshot yet.
+
+    A table stored before tags were generated (or by a file shape that
+    skipped tagging) would otherwise never get them: its input does not
+    change, so sync would skip it forever. Rules only, never the model, so
+    the check is cheap and gives the same answer every time; and run() ends
+    with the same rules, so after one re-process the count is 0 and the next
+    sync is a no-op again."""
+
+    from src.schema_registry.tagging import rule_tags
+
+    try:
+        path = lookups.latest_curated_snapshot_path(storage, dept_id, ds_slug, table_slug)
+    except FileNotFoundError:
+        return 0
+    blank = [
+        {"name": row["name"]}
+        for row in storage.read_csv(path)
+        if row.get("name") and not (row.get("tag") or "").strip()
+    ]
+    return len(rule_tags(blank)) if blank else 0
+
+
+def _tagging_reason(count: int) -> str | None:
+    return f"{count} untagged column(s) can be tagged" if count else None
+
+
+def _dataset_taggable_blank_count(storage: ObjectStorage, dept_id: str, ds_slug: str) -> int:
+    """_taggable_blank_count summed over a field-dictionary dataset's
+    registered tables. Soft-deleted tables are skipped: re-ingesting one
+    would re-register it, which only an explicit re-submission may do."""
+
+    dataset_id = f"{dept_id}.{ds_slug}"
+    rows = storage.read_csv(lookups.TABLES_PATH) if storage.exists(lookups.TABLES_PATH) else []
+    return sum(
+        _taggable_blank_count(storage, dept_id, ds_slug, row["table_id"].split(".", 2)[2])
+        for row in rows
+        if row.get("dataset_id") == dataset_id and not (row.get("deleted") or "").strip()
+    )
+
+
 def _table_needs_ingest(
     storage: ObjectStorage, dept_id: str, ds_slug: str, table, table_id: str,
     index: ChangeIndex | None = None,
@@ -96,7 +139,7 @@ def _table_needs_ingest(
         if index.same_as_latest_archive(table.source, prefix, metadata=False) and (
             not table.metadata or index.same_as_latest_archive(table.metadata, prefix, metadata=True)
         ):
-            return None
+            return _tagging_reason(_taggable_blank_count(storage, dept_id, ds_slug, table_slug))
 
     source_bytes, _ = inputs.read_input(storage, table.source)  # first, so a dry run also catches a missing file
     registered = lookups.get_table(storage, table_id)
@@ -111,7 +154,7 @@ def _table_needs_ingest(
         metadata_bytes, _ = inputs.read_input(storage, table.metadata)
         if inputs.sha256(metadata_bytes) != _latest_archived_sha(storage, prefix, metadata=True):
             return "metadata file changed"
-    return None
+    return _tagging_reason(_taggable_blank_count(storage, dept_id, ds_slug, table_slug))
 
 
 def _ensure_department(storage: ObjectStorage, dept: DepartmentEntry, dry_run: bool) -> None:
@@ -161,10 +204,12 @@ def _ingest_dataset(
                 f"elapsed_ms={(time.perf_counter() - check_started) * 1000:.1f}"
             )
             check_started = None
-            if not changed and not reclassify:
+            tagging_reason = None if changed else _tagging_reason(_dataset_taggable_blank_count(storage, dept.id, ds_slug))
+            if not changed and not reclassify and not tagging_reason:
                 outcomes.append(Outcome(label, "unchanged"))
             elif dry_run:
-                outcomes.append(Outcome(label, "would ingest", detail="field dictionary changed or new" if changed else "reclassify requested"))
+                reason = "field dictionary changed or new" if changed else tagging_reason or "reclassify requested"
+                outcomes.append(Outcome(label, "would ingest", detail=reason))
             else:
                 results = run_field_dictionary(
                     department=dept.id, dataset=ds.name, source_file=ds.field_dictionary,
