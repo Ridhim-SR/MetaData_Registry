@@ -332,6 +332,22 @@ def _field_dictionary_with_tags(
     return output.getvalue().encode("utf-8")
 
 
+def _tagged_field_dictionary(
+    storage: ObjectStorage, catalog_path: Path, department: str, dataset: str, source_bytes: bytes,
+) -> bytes:
+    """The field dictionary to upload: missing tags filled, every tag the
+    catalog's current dictionary or the stored snapshots already have kept."""
+
+    existing_tags = {}
+    existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+    if existing_ref:
+        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+        existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
+    return _field_dictionary_with_tags(
+        storage, department, dataset, inputs.decode(source_bytes), source_bytes, existing_tags,
+    )
+
+
 def _field_dictionary_tags(text: str) -> dict[str, dict[str, str]]:
     from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 
@@ -552,19 +568,12 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+        source_upload_bytes = _tagged_field_dictionary(storage, catalog_path, department, dataset, source_bytes)
     elif not table:
         from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 
-        text = inputs.decode(source_bytes)
-        parse_field_dictionary_text(text, label=file, require_mandatory_header=True)
-        existing_tags = {}
-        existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
-        if existing_ref:
-            existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
-            existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
-        source_upload_bytes = _field_dictionary_with_tags(
-            storage, department, dataset, text, source_bytes, existing_tags,
-        )
+        parse_field_dictionary_text(inputs.decode(source_bytes), label=file, require_mandatory_header=True)
+        source_upload_bytes = _tagged_field_dictionary(storage, catalog_path, department, dataset, source_bytes)
 
     source_key = input_key(department, dataset, Path(file).name)
     if metadata_key and metadata_key == source_key:

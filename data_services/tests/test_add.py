@@ -513,3 +513,30 @@ def test_missing_metadata_file_archives_source_but_refuses_input_upload(setup):
     assert len(archived_sources) == 1
     assert storage.read_bytes(archived_sources[0]) == ddl.read_bytes()
     assert catalog.read_text() == before
+
+
+def test_add_generates_tags_in_a_labour_field_dictionary(setup, monkeypatch):
+    """Labour's field dictionaries have their own validation branch in add(),
+    which used to return before the tag-filling step, so every Labour column
+    was stored untagged."""
+    storage, catalog, _, tmp_path = setup
+    source = tmp_path / "rooms.csv"
+    source.write_text(
+        "Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N)\n"
+        "Rooms,total_cost,Cost of the room,Numeric,Y\n"
+        "Rooms,room_name,Name of the room,Text,Y\n"
+    )
+    original = source.read_bytes()
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "labour_department", "rooms", department_name="Labour Department")
+
+    uploaded = {row["Dataset Field"]: row for row in storage.read_csv("inputs/labour_department/rooms/rooms.csv")}
+    assert uploaded["total_cost"]["tag"] == "Financial"
+    assert uploaded["room_name"]["tag"] == ""
+    archived_source = next(
+        key for key in storage.list("intake/add/labour_department/rooms/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    )
+    assert storage.read_bytes(archived_source) == original
