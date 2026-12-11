@@ -1,7 +1,8 @@
 """One-time setup: register the OpenMetadata Custom Properties that
 `openmetadata/publish.py`'s `_ensure_database()` pushes values into for the
 dataset-level fields (`api_available`/`owner`/`steward`/`frequency`/`timeline`/`dataset_type`/`schema_source`) that
-have no built-in Database field. Entity *type* changes like this aren't
+have no built-in Database field, the Table's `extraMetadata`, and each
+column's `classification` (its MDSF level). Entity *type* changes like this aren't
 something the regular create-or-update entity APIs can make, so this is a
 separate, run-once-per-OpenMetadata-instance step -- re-running it is safe
 (skips properties that already exist).
@@ -14,7 +15,11 @@ import os
 import requests
 from src.utils.config import load_env
 
-from src.schema_registry.openmetadata.publish import _CUSTOM_PROPERTY_NAMES, EXTRA_METADATA_PROPERTY
+from src.schema_registry.openmetadata.publish import (
+    _CUSTOM_PROPERTY_NAMES,
+    COLUMN_CLASSIFICATION_PROPERTY,
+    EXTRA_METADATA_PROPERTY,
+)
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -30,6 +35,10 @@ _DESCRIPTIONS = {
     "datasetType": "Who the dataset is about: 'Citizen Centric' or 'Administrative'.",
     "schemaSource": "Where the schema came from: 'Department Provided' or 'Public Extraction'.",
     "extraMetadata": "JSON with the column details not shown elsewhere (nullable, default, scale, ...), kept for later use.",
+    "classification": (
+        "MDSF per-field classification level (Public, Internal, Confidential, Restricted, "
+        "PII, Financial, Health). Set by the schema-registry pipeline."
+    ),
 }
 
 # Every call here is a raw requests call, so the timeout is ours to set --
@@ -48,7 +57,11 @@ def setup(host_port: str, jwt_token: str) -> None:
 
     string_type_id = next(t["id"] for t in get("/v1/metadata/types?category=field&limit=50")["data"] if t["name"] == "string")
 
-    for entity, names in (("database", _CUSTOM_PROPERTY_NAMES.values()), ("table", [EXTRA_METADATA_PROPERTY])):
+    for entity, names in (
+        ("database", _CUSTOM_PROPERTY_NAMES.values()),
+        ("table", [EXTRA_METADATA_PROPERTY]),
+        ("tableColumn", [COLUMN_CLASSIFICATION_PROPERTY]),
+    ):
         type_id = get(f"/v1/metadata/types/name/{entity}")["id"]
         existing = {p["name"] for p in get(f"/v1/metadata/types/{type_id}?fields=customProperties").get("customProperties", [])}
         for property_name in names:
@@ -72,6 +85,18 @@ def setup(host_port: str, jwt_token: str) -> None:
                 json=patch,
                 timeout=_TIMEOUT,
             )
+            if resp.status_code == 403:
+                # sync runs this on every connect: a bot without the right to
+                # edit entity types must not stop every department's sync.
+                # Values still publish (OpenMetadata stores a column's extension
+                # either way); an admin adds the property once.
+                logger.error(
+                    f"Not allowed to add '{property_name}' to the {entity} entity type "
+                    f"({resp.status_code} {resp.text}). Publishing continues. Ask an OpenMetadata "
+                    f"admin to run `python -m src.schema_registry.openmetadata.setup_custom_properties` "
+                    f"once with an admin token."
+                )
+                continue
             if not resp.ok:
                 logger.error(f"Failed to add '{property_name}': {resp.status_code} {resp.text}")
             resp.raise_for_status()
