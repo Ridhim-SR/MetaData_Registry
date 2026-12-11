@@ -302,9 +302,13 @@ def _field_dictionary_with_tags(
             **_previous_tags(storage, department, dataset, table_name),
             **existing_tags.get(table_name, {}),
         }
+        # Only real tags: a snapshot stored before tags were generated has
+        # every tag blank, and carrying those blanks over would wipe the tags
+        # just generated for the same columns.
         retained = {
-            name: tag for name, tag in previous.items()
-            if not (details["business_metadata"].get(name, {}).get("tag") or "").strip()
+            name: tag.strip() for name, tag in previous.items()
+            if (tag or "").strip()
+            and not (details["business_metadata"].get(name, {}).get("tag") or "").strip()
         }
         if retained:
             generated_by_table.setdefault(table_name, {}).update(retained)
