@@ -170,7 +170,7 @@ Expected: new tests FAIL (no `/columns/N/extension` key; MDSF classification sti
 
 - [ ] **Step 3: Implement**
 
-*(Task 1 findings: patch shape for set = …, for clear = …; UI shows it at …)*
+*(Task 1 findings, local OpenMetadata 2.0.2, 2026-12-11: set/change = `add` `/columns/<i>/extension` value `{"classification": "PII"}` → 200, stored; clear = same path, value `{}` → 200, stored as `{}`. The server does NOT validate column extension keys (an unknown `bogusProp` was accepted), so our publish-time validation is the only guard. UI location: not checked by the executor — for the user to look.)*
 
 - `_column_tags(row)`: drop the `classification` branch.
 - Delete `_columns_for_put()`; `_prepare_table` passes `columns` straight to `CreateTableRequest` (no MDSF label is produced any more, and the stored MDSF labels don't conflict with a submission that carries none).
