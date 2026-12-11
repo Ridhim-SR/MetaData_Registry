@@ -677,10 +677,22 @@ schema, `table_name` → table. Columns come from the curated CSV's
 catalog reads plainly to non-technical users. All numeric SQL types share the
 `Numeric` display label; their exact SQL types, precision, and scale remain in
 the schema metadata. Each
-column's `tag`/`classification`/`glossary_term` are pushed as TagLabels — `tag`
-under a `FieldTag` Classification, the column's MDSF `classification`
-level under `MDSF`, `glossary_term` under a `BusinessGlossary` — created on
-first use, reused after. `readable_type` becomes the column's built-in
+column's `tag`/`glossary_term` are pushed as TagLabels — `tag` under a
+`FieldTag` Classification, `glossary_term` under a `BusinessGlossary` —
+created on first use, reused after. The column's MDSF `classification`
+level is **not** a tag: it goes to the column's own `classification` custom
+property (a free-text Custom Property on OpenMetadata's `tableColumn` type,
+registered by `setup_custom_properties.py`, which `sync` runs on every
+connect), so it never shows as a second "Financial"/"PII" chip next to the
+FieldTag of the same name. In the API it is
+`columns[].extension.classification`. Publish rejects a level outside the 7
+MDSF levels (or a `CAT-<n>` value) itself, because OpenMetadata does not
+check column custom-property values. Tables published before 2026-12-11
+keep their old `MDSF.*` column tags until their next publish, which removes
+them (other teams' departments, e.g. `pwd`, switch when their owners
+republish). The website (`apps/web`) still reads column tags only — see the
+hand-off list in
+`docs/superpowers/specs/2026-12-11-column-classification-attribute-design.md`. `readable_type` becomes the column's built-in
 `dataTypeDisplay` (`Numeric` for every numeric SQL type); `unit` (for example
 `₹`/`Rs` → `INR`, `$` → `USD`) stays in `extraMetadata` for machine use and
 does not alter the type returned to API consumers. Units are only accepted on
@@ -918,7 +930,7 @@ Every run adds new files with the time in the name, so the full history stays. O
 - `vishwakarma_T` is a temporary table name (PWD's file had none). Change it in `catalog.yaml` once PWD confirms it.
 - `source_format="csv"` won't guess semantically-inverted columns (e.g. `Required` vs `Nullable`) — add a mapping in `parsers/csv_schema_parser.py` if needed.
 - `publish_table()` ignores the curated `active` flag — a column marked inactive still gets published like any other.
-- OpenMetadata's PUT merges tags/extension instead of replacing them by default — so does a Table's PUT, one level down, for each column's tags. Both are patched explicitly after the upsert (JSON-Patch `replace` on the Database's `tags`/`extension`/`owners`; one Table patch uses `add` for its extension, column tags, and answered descriptions), which is what makes a cleared `category`, custom property or column `tag`/`classification` actually clear instead of staying stuck.
+- OpenMetadata's PUT merges tags/extension instead of replacing them by default — so does a Table's PUT, one level down, for each column's tags. Both are patched explicitly after the upsert (JSON-Patch `replace` on the Database's `tags`/`extension`/`owners`; one Table patch uses `add` for its extension, column tags, column `classification` extension, and answered descriptions), which is what makes a cleared `category`, custom property or column `tag`/`classification` actually clear instead of staying stuck.
 - The run log (`_lookups/runs.csv`) is a flat CSV, not a queryable store — one row per run is enough for "what happened and is it in OpenMetadata?", but cross-run analytics would want a real table (and `_lookups/*.csv`'s file locking only covers single-machine runs).
 
 ---
