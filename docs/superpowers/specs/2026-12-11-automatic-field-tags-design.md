@@ -1,6 +1,20 @@
 # Automatic field tags on first processing: design
 
-Date: 2026-12-11. Status: awaiting approval. Size: small change (short design).
+Date: 2026-12-11. Status: approved, then **changed by the user during the build** (below).
+Size: small change (short design).
+
+## Decision change (user, 2026-12-11, during the build)
+
+"Only the `add` command creates the tags, but it creates and fills tags for
+every department and every file type. `sync` will not add any tags; it
+continues to work as it did before. The time-consuming task of adding tags
+remains with `add` only."
+
+So Design items 3 and 4 below (sync fills blanks; sync re-processes stored
+untagged tables) were built, reviewed and then **reverted**. What ships:
+item 1 (shared tagger, `tagging.fill_missing_tags`), item 2 (Labour field
+dictionaries), plus Irrigation field dictionaries, which `add` also skipped.
+Files already stored untagged get tags by being added again.
 
 ## Why
 

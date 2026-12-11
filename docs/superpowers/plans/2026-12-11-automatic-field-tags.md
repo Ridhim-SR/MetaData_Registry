@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-11-automatic-field-tags-design.md`
 
+> **Changed during the build (user, 2026-12-11):** only `add` makes tags. Tasks 3 and 4 were reverted; an Irrigation step for `add` was added; Task 5's README section describes `add` only. See the spec's "Decision change".
+
 ## Global Constraints
 
 - Never overwrite a tag a column already has (submitted, previous or hand-set).

@@ -503,6 +503,15 @@ They come from a metadata file: `add … --metadata <file>`, then `sync`.
 - A **blank cell keeps** the old value; it never erases one.
 - Column tags in OpenMetadata are set to exactly what the pipeline decided.
 
+### Field tags are made by `add`, and only by `add`
+
+Departments don't send field tags (`FieldTag.*`); we make them. **`add` fills every missing tag** in the file it stores, for every department and every file shape: single tables (`--table`, with or without `--metadata`), field dictionaries, and Labour's and Irrigation's dictionaries. Nobody has to trigger it.
+- **`sync` never makes tags.** It publishes what the stored file and the previous snapshot say. So a file stored before tags were generated gets them only when it is **added again**. (One old exception, unchanged: Irrigation's parser still suggests a name-rule tag for a blank `Tags` cell when `sync` reads the file.)
+- A tag a column already has is **never replaced**: one in the file, in the catalog's current file, or in the stored snapshots. To change one, put it in the file and `add` it.
+- The tags come from the AI model when `ANTHROPIC_API_KEY` or `TAG_GENERATION_CLI` is set, otherwise from the shared privacy and naming rules (`ai_metadata.apply_rules`). If the model fails or gives an unusable answer, the rules still run and a warning says so.
+- A column nothing can tag stays blank and is named in a warning (`... left these fields untagged: ...`). Tag it by hand in the file and `add` it again.
+- The code is in `src/schema_registry/tagging.py`.
+
 ### Dataset details (category, owner, steward, frequency, timeline, api_available, description)
 
 Edit them in `catalog.yaml` → PR → merge → `sync`. No new file or `add` needed.

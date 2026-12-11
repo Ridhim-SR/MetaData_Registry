@@ -1,17 +1,16 @@
-"""Field tags we generate ourselves: the one place `add` and `sync` fill them.
+"""Field tags we generate ourselves -- made by `add`, and only by `add`.
 
-Departments do not send tags, so every column's tag is made here the first
-time its data is processed:
-
-  * `add` writes the generated tags into the stored input file;
-  * `sync` (pipeline.run) fills any tag still blank after the previous
-    snapshot and the submitted metadata are merged, and stores it in the
-    curated snapshot, from where every later run carries it forward.
+Departments do not send tags, so `add` fills every missing tag in the file it
+stores, for every file shape (single tables, field dictionaries, Labour's and
+Irrigation's dictionaries). `sync` never makes tags: it publishes what the
+stored file and the previous snapshot say (user decision, 2026-12-11 -- the
+slow tagging work stays in `add`).
 
 A tag a column already has is never replaced. The AI model is used when
 ANTHROPIC_API_KEY or TAG_GENERATION_CLI is set; the shared privacy and naming
-rules (ai_metadata.apply_rules) always run after it and fill whatever it left.
-Columns nothing can tag stay blank and are named in a warning.
+rules (ai_metadata.apply_rules) always run after it and fill whatever it left,
+and an unusable or failed model answer falls back to them. Columns nothing
+can tag stay blank and are named in a warning.
 
 `ai_metadata` imports `pipeline`, so it is imported inside the functions.
 """
@@ -24,22 +23,9 @@ from src.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def rule_tags(columns: list[dict]) -> dict[str, str]:
-    """The tag the shared rules give each column, without any model call.
-
-    Only columns the rules can tag are in the result. `sync` uses this to
-    decide whether an unchanged table is worth re-processing."""
-
-    from src.schema_registry import ai_metadata
-
-    resolved, _ = ai_metadata.apply_rules(columns, [])
-    return {column["name"]: column["tag"] for column in resolved if column.get("tag")}
-
-
 def _usable_model_answer(drafted: list[dict], asked: set[str]) -> list[dict]:
     """The model's answers we can trust; the rest is dropped with a warning
-    and left to the rules. A model answer must never fail the run: `sync`
-    would then fail the same table, and call the model again, every time."""
+    and left to the rules, so one bad answer never fails an `add`."""
 
     seen: dict[str, int] = {}
     for item in drafted:
@@ -68,7 +54,7 @@ def fill_missing_tags(
 
     Given tags are validated (an unknown one raises ValueError) and never
     returned or changed. If the model is configured but fails, the rules
-    still run, so a network outage costs tag quality, not the whole run."""
+    still run, so a network outage costs tag quality, not the whole add."""
 
     from src.schema_registry import ai_metadata
 

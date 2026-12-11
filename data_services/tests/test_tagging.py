@@ -2,18 +2,11 @@ import logging
 
 import pytest
 
-from src.schema_registry.tagging import fill_missing_tags, rule_tags
+from src.schema_registry.tagging import fill_missing_tags
 
 
 def _columns(*names):
     return [{"name": name} for name in names]
-
-
-def test_rule_tags_uses_privacy_and_naming_rules():
-    assert rule_tags(_columns("owner_aadhaar_no", "total_cost", "room_name")) == {
-        "owner_aadhaar_no": "PII",
-        "total_cost": "Financial",
-    }
 
 
 def test_fill_missing_tags_keeps_given_tags_and_fills_blanks():
