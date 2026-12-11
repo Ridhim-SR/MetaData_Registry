@@ -570,3 +570,29 @@ def test_add_generates_tags_in_an_irrigation_field_dictionary(setup, monkeypatch
         if key.replace("\\", "/").endswith("/source.csv")
     )
     assert storage.read_bytes(archived_source) == original
+
+
+def test_field_dictionary_add_fills_tags_a_stored_snapshot_left_blank(setup, monkeypatch):
+    """Re-adding a table stored before tags were generated: its snapshot has
+    every tag blank. Those blanks must not overwrite the generated tags (they
+    used to, so the uploaded file came back with an empty tag column)."""
+    from src.schema_registry.registry import paths
+
+    storage, catalog, _, tmp_path = setup
+    storage.write_csv(
+        paths.curated_schemas_prefix("pwd", "vishwakarma", "works") + "20261201T000000000000Z.csv",
+        [{"name": "total_cost", "tag": ""}, {"name": "memo", "tag": ""}],
+    )
+    source = tmp_path / "dictionary.csv"
+    source.write_text(
+        "Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N)\n"
+        "Works,total_cost,Cost of the work,Numeric,Y\n"
+        "Works,memo,Department note,Text,Y\n"
+    )
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "vishwakarma")
+
+    uploaded = {row["Dataset Field"]: row["tag"] for row in storage.read_csv("inputs/pwd/vishwakarma/dictionary.csv")}
+    assert uploaded == {"total_cost": "Financial", "memo": ""}
