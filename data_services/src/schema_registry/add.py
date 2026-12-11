@@ -40,6 +40,7 @@ from src.schema_registry.catalog import parse_catalog
 from src.schema_registry.curate import validate_schema, validate_tag
 from src.schema_registry.parsers.csv_schema_parser import _normalize_header
 from src.schema_registry.pipeline import parse_source
+from src.schema_registry.tagging import fill_missing_tags
 from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
 from src.utils.logger import get_logger
@@ -178,52 +179,6 @@ def _catalog_bytes_from_ref(storage: ObjectStorage, ref: str, kind: str) -> tupl
     return path.read_bytes(), None
 
 
-def _tags_for_missing_columns(
-    columns: list[dict],
-    submitted_tags: dict[str, str],
-    previous_tags: dict[str, str],
-) -> dict[str, str]:
-    from src.schema_registry import ai_metadata
-
-    missing = []
-    for column in columns:
-        name = column["name"]
-        submitted = submitted_tags.get(name, "").strip()
-        previous = previous_tags.get(name, "").strip()
-        if submitted:
-            if not validate_tag(submitted):
-                raise ValueError(f"{name}: unknown tag {submitted!r}")
-        elif previous:
-            if not validate_tag(previous):
-                raise ValueError(f"{name}: existing tag {previous!r} is not in the approved vocabulary")
-        else:
-            missing.append(column)
-
-    if not missing:
-        return {}
-
-    model_available = ai_metadata.has_model_provider()
-    drafted = ai_metadata.draft_tags(missing) if model_available else []
-    drafted_names = [item["name"] for item in drafted]
-    if len(drafted_names) != len(set(drafted_names)):
-        raise ValueError("Tag model returned more than one result for a field")
-    unexpected_names = set(drafted_names) - {column["name"] for column in missing}
-    if unexpected_names:
-        raise ValueError(f"Tag model returned unknown field(s): {', '.join(sorted(unexpected_names))}")
-    resolved, _ = ai_metadata.apply_rules(missing, drafted)
-    tags = {column["name"]: column["tag"] for column in resolved if column.get("tag")}
-    untagged = [column["name"] for column in missing if column["name"] not in tags]
-    if untagged:
-        if model_available:
-            logger.warning(f"Tag model left these fields untagged; review manually: {', '.join(untagged)}")
-        else:
-            logger.warning(
-                "No tag model configured; rule-based tagging left these fields untagged: "
-                f"{', '.join(untagged)}. Set ANTHROPIC_API_KEY or TAG_GENERATION_CLI."
-            )
-    return tags
-
-
 def _metadata_with_tags(
     columns: list[dict],
     metadata_bytes: bytes | None,
@@ -268,7 +223,7 @@ def _metadata_with_tags(
         name: (row.get(tag_header) or "").strip()
         for name, row in rows_by_name.items()
     } if tag_header else {}
-    generated = _tags_for_missing_columns(columns, submitted_tags, previous_tags)
+    generated = fill_missing_tags(columns, submitted_tags, previous_tags)
     retained = {
         column["name"]: previous_tags[column["name"]]
         for column in columns
@@ -328,7 +283,7 @@ def _field_dictionary_with_tags(
             name: (values.get("tag") or "").strip()
             for name, values in metadata.items()
         }
-        generated = _tags_for_missing_columns(
+        generated = fill_missing_tags(
             details["columns"],
             submitted_tags,
             {
