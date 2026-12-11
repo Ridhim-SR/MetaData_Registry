@@ -37,9 +37,10 @@ from ruamel.yaml.comments import CommentedMap
 
 from src.schema_registry import inputs
 from src.schema_registry.catalog import parse_catalog
-from src.schema_registry.curate import validate_schema, validate_tag
+from src.schema_registry.curate import validate_schema
 from src.schema_registry.parsers.csv_schema_parser import _normalize_header
 from src.schema_registry.pipeline import parse_source
+from src.schema_registry.tagging import fill_missing_tags
 from src.schema_registry.registry import lookups, paths
 from src.storage.base import ObjectStorage
 from src.utils.logger import get_logger
@@ -178,52 +179,6 @@ def _catalog_bytes_from_ref(storage: ObjectStorage, ref: str, kind: str) -> tupl
     return path.read_bytes(), None
 
 
-def _tags_for_missing_columns(
-    columns: list[dict],
-    submitted_tags: dict[str, str],
-    previous_tags: dict[str, str],
-) -> dict[str, str]:
-    from src.schema_registry import ai_metadata
-
-    missing = []
-    for column in columns:
-        name = column["name"]
-        submitted = submitted_tags.get(name, "").strip()
-        previous = previous_tags.get(name, "").strip()
-        if submitted:
-            if not validate_tag(submitted):
-                raise ValueError(f"{name}: unknown tag {submitted!r}")
-        elif previous:
-            if not validate_tag(previous):
-                raise ValueError(f"{name}: existing tag {previous!r} is not in the approved vocabulary")
-        else:
-            missing.append(column)
-
-    if not missing:
-        return {}
-
-    model_available = ai_metadata.has_model_provider()
-    drafted = ai_metadata.draft_tags(missing) if model_available else []
-    drafted_names = [item["name"] for item in drafted]
-    if len(drafted_names) != len(set(drafted_names)):
-        raise ValueError("Tag model returned more than one result for a field")
-    unexpected_names = set(drafted_names) - {column["name"] for column in missing}
-    if unexpected_names:
-        raise ValueError(f"Tag model returned unknown field(s): {', '.join(sorted(unexpected_names))}")
-    resolved, _ = ai_metadata.apply_rules(missing, drafted)
-    tags = {column["name"]: column["tag"] for column in resolved if column.get("tag")}
-    untagged = [column["name"] for column in missing if column["name"] not in tags]
-    if untagged:
-        if model_available:
-            logger.warning(f"Tag model left these fields untagged; review manually: {', '.join(untagged)}")
-        else:
-            logger.warning(
-                "No tag model configured; rule-based tagging left these fields untagged: "
-                f"{', '.join(untagged)}. Set ANTHROPIC_API_KEY or TAG_GENERATION_CLI."
-            )
-    return tags
-
-
 def _metadata_with_tags(
     columns: list[dict],
     metadata_bytes: bytes | None,
@@ -268,7 +223,7 @@ def _metadata_with_tags(
         name: (row.get(tag_header) or "").strip()
         for name, row in rows_by_name.items()
     } if tag_header else {}
-    generated = _tags_for_missing_columns(columns, submitted_tags, previous_tags)
+    generated = fill_missing_tags(columns, submitted_tags, previous_tags)
     retained = {
         column["name"]: previous_tags[column["name"]]
         for column in columns
@@ -328,7 +283,7 @@ def _field_dictionary_with_tags(
             name: (values.get("tag") or "").strip()
             for name, values in metadata.items()
         }
-        generated = _tags_for_missing_columns(
+        generated = fill_missing_tags(
             details["columns"],
             submitted_tags,
             {
@@ -370,6 +325,96 @@ def _field_dictionary_with_tags(
         if tag and not (row.get(tag_header) or "").strip():
             row[tag_header] = tag
 
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=headers, extrasaction="raise")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8")
+
+
+def _tagged_field_dictionary(
+    storage: ObjectStorage, catalog_path: Path, department: str, dataset: str, source_bytes: bytes,
+) -> bytes:
+    """The field dictionary to upload: missing tags filled, every tag the
+    catalog's current dictionary or the stored snapshots already have kept."""
+
+    existing_tags = {}
+    existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+    if existing_ref:
+        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+        existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
+    return _field_dictionary_with_tags(
+        storage, department, dataset, inputs.decode(source_bytes), source_bytes, existing_tags,
+    )
+
+
+def _irrigation_rows(text: str) -> tuple[list[str], list[dict[str, str]]]:
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    return list(reader.fieldnames or []), list(reader)
+
+
+def _irrigation_key(row: dict, dataset: str) -> tuple[str, str]:
+    """(table name, field name) exactly as parse_irrigation_field_dictionary
+    groups a row: Table Name when given, otherwise the dataset id."""
+
+    from src.schema_registry.parsers.irrigation_parser import _NAME_HEADERS, _cell
+
+    return _cell(row, "Table Name") or dataset, _cell(row, *_NAME_HEADERS)
+
+
+def _tagged_irrigation_dictionary(
+    storage: ObjectStorage, catalog_path: Path, department: str, dataset: str, source_bytes: bytes,
+) -> bytes:
+    """Irrigation's own field-dictionary layout with every blank `Tags` cell
+    filled: kept from the catalog's current dictionary or the stored
+    snapshots when one exists there, otherwise generated. Given tags are
+    never changed, and every other cell is written back untouched."""
+
+    headers, rows = _irrigation_rows(inputs.decode(source_bytes))
+    tag_header = "Tags" if "Tags" in headers else "Tag" if "Tag" in headers else None
+
+    existing: dict[tuple[str, str], str] = {}
+    existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+    if existing_ref:
+        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+        old_headers, old_rows = _irrigation_rows(inputs.decode(existing_bytes))
+        old_tag_header = "Tags" if "Tags" in old_headers else "Tag" if "Tag" in old_headers else None
+        if old_tag_header:
+            for row in old_rows:
+                if (row.get(old_tag_header) or "").strip():
+                    existing[_irrigation_key(row, dataset)] = row[old_tag_header].strip()
+
+    by_table: dict[str, list[dict]] = {}
+    for row in rows:
+        table_name, field_name = _irrigation_key(row, dataset)
+        submitted = (row.get(tag_header) or "").strip() if tag_header else ""
+        by_table.setdefault(table_name, []).append({"name": field_name, "tag": submitted})
+
+    tags_to_write: dict[tuple[str, str], str] = {}
+    for table_name, columns in by_table.items():
+        previous = {
+            **_previous_tags(storage, department, dataset, table_name),
+            **{name: tag for (table, name), tag in existing.items() if table == table_name},
+        }
+        submitted = {column["name"]: column["tag"] for column in columns if column["tag"]}
+        generated = fill_missing_tags(columns, submitted, previous)
+        for column in columns:
+            name = column["name"]
+            if column["tag"]:
+                continue
+            tag = generated.get(name) or (previous.get(name) or "").strip()
+            if tag:
+                tags_to_write[(table_name, name)] = tag
+
+    if not tags_to_write:
+        return source_bytes
+    if not tag_header:
+        tag_header = "Tags"
+        headers.append(tag_header)
+    for row in rows:
+        tag = tags_to_write.get(_irrigation_key(row, dataset))
+        if tag:
+            row[tag_header] = tag
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=headers, extrasaction="raise")
     writer.writeheader()
@@ -580,6 +625,7 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+        source_upload_bytes = _tagged_irrigation_dictionary(storage, catalog_path, department, dataset, source_bytes)
     elif department == "labour_department":
         # One Field Dictionary CSV per dataset, converted from the department's
         # workbook by parsers/labour_xlsx.py. Same header check as every other
@@ -597,19 +643,12 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+        source_upload_bytes = _tagged_field_dictionary(storage, catalog_path, department, dataset, source_bytes)
     elif not table:
         from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 
-        text = inputs.decode(source_bytes)
-        parse_field_dictionary_text(text, label=file, require_mandatory_header=True)
-        existing_tags = {}
-        existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
-        if existing_ref:
-            existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
-            existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
-        source_upload_bytes = _field_dictionary_with_tags(
-            storage, department, dataset, text, source_bytes, existing_tags,
-        )
+        parse_field_dictionary_text(inputs.decode(source_bytes), label=file, require_mandatory_header=True)
+        source_upload_bytes = _tagged_field_dictionary(storage, catalog_path, department, dataset, source_bytes)
 
     source_key = input_key(department, dataset, Path(file).name)
     if metadata_key and metadata_key == source_key:
