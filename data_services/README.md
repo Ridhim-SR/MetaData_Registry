@@ -503,17 +503,6 @@ They come from a metadata file: `add … --metadata <file>`, then `sync`.
 - A **blank cell keeps** the old value; it never erases one.
 - Column tags in OpenMetadata are set to exactly what the pipeline decided.
 
-### Field tags are filled automatically
-
-Departments don't send field tags (`FieldTag.*`); we make them, the first time a file is processed. Nobody has to trigger it.
-- **`add`** fills every missing tag in the file it stores, for every file shape (single tables, field dictionaries, Labour's dictionaries).
-- **`sync`** fills any tag still blank when it processes a table, and saves it in the curated snapshot. From then on it is carried forward like any other answer.
-- **Tables stored before tags existed** are picked up on the next ordinary `sync`: a table whose file is unchanged is still re-processed when its latest snapshot has blank tags the rules can fill. The `DETAIL` column says `N untagged column(s) can be tagged`. After that one run, `sync` is a no-op again.
-- A tag a column already has is **never replaced**. To change one, send it in a metadata file or field dictionary.
-- The tags come from the AI model when `ANTHROPIC_API_KEY` or `TAG_GENERATION_CLI` is set, otherwise from the shared privacy and naming rules (`ai_metadata.apply_rules`). If the model fails, the rules still run. The re-process check above uses the rules only, never the model.
-- A column nothing can tag stays blank and is named in a warning (`... left these fields untagged: ...`). Tag it by hand in the file.
-- The code is in `src/schema_registry/tagging.py`.
-
 ### Dataset details (category, owner, steward, frequency, timeline, api_available, description)
 
 Edit them in `catalog.yaml` → PR → merge → `sync`. No new file or `add` needed.
