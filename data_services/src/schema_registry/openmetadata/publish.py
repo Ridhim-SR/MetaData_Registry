@@ -477,6 +477,11 @@ def _resolve_owner(client: OpenMetadata, owner: str) -> EntityReference | None:
 # setup_custom_properties.py) with what the curated schema holds that has no
 # place in OpenMetadata's own fields -- kept in case it's wanted later.
 EXTRA_METADATA_PROPERTY = "extraMetadata"
+
+# Each column's MDSF level (curate.py `classification`) -- a string Custom
+# Property on OpenMetadata's tableColumn type (setup_custom_properties.py),
+# kept apart from the column's FieldTag tags so the two never look alike.
+COLUMN_CLASSIFICATION_PROPERTY = "classification"
 _PUBLISHED_ELSEWHERE = {"table_id", "name", "business_description", "tag", "classification", "glossary_term",
                         "ingestion_timestamp", "readable_type"}
 
