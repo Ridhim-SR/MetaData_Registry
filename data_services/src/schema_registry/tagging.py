@@ -36,6 +36,29 @@ def rule_tags(columns: list[dict]) -> dict[str, str]:
     return {column["name"]: column["tag"] for column in resolved if column.get("tag")}
 
 
+def _usable_model_answer(drafted: list[dict], asked: set[str]) -> list[dict]:
+    """The model's answers we can trust; the rest is dropped with a warning
+    and left to the rules. A model answer must never fail the run: `sync`
+    would then fail the same table, and call the model again, every time."""
+
+    seen: dict[str, int] = {}
+    for item in drafted:
+        seen[item.get("name")] = seen.get(item.get("name"), 0) + 1
+    usable, dropped = [], []
+    for item in drafted:
+        name, tag = item.get("name"), (item.get("tag") or "").strip()
+        if name not in asked or seen[name] > 1 or (tag and not validate_tag(tag)):
+            dropped.append(f"{name}={tag!r}")
+        else:
+            usable.append(item)
+    if dropped:
+        logger.warning(
+            "Tag model gave unusable answer(s), using the shared rules for them instead: "
+            + ", ".join(dropped)
+        )
+    return usable
+
+
 def fill_missing_tags(
     columns: list[dict],
     submitted: dict[str, str],
@@ -73,12 +96,7 @@ def fill_missing_tags(
             drafted = ai_metadata.draft_tags(missing)
         except Exception as exc:  # noqa: BLE001 -- fall back to the rules, keep going
             logger.warning(f"Tag model failed ({exc}); using the shared rules only")
-    drafted_names = [item["name"] for item in drafted]
-    if len(drafted_names) != len(set(drafted_names)):
-        raise ValueError("Tag model returned more than one result for a field")
-    unexpected_names = set(drafted_names) - {column["name"] for column in missing}
-    if unexpected_names:
-        raise ValueError(f"Tag model returned unknown field(s): {', '.join(sorted(unexpected_names))}")
+    drafted = _usable_model_answer(drafted, {column["name"] for column in missing})
     resolved, _ = ai_metadata.apply_rules(missing, drafted)
     tags = {column["name"]: column["tag"] for column in resolved if column.get("tag")}
     untagged = [column["name"] for column in missing if column["name"] not in tags]
