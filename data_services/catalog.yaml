@@ -1005,7 +1005,7 @@ departments:
           and family registration, Aadhaar and bank details, and the six
           stage-wise assistance claims (birth, immunisation, Class 1, Class 6,
           Class 9 and higher education).
-        field_dictionary: storage:inputs/women_and_child_development_department/kanya_sumangla_portal_field_dictionary.csv
+        field_dictionary: storage:inputs/women_and_child_development_department/kanya_sumangla_portal/kanya_sumangla_portal_field_dictionary.csv
         table_display_names:
           mksy_citizen_registration: "Citizen Registration"
           mksy_citizen_profile: "Citizen Profile"
@@ -1033,7 +1033,7 @@ departments:
           Applications under the Pradhan Mantri Matru Vandana Yojana: beneficiary
           and husband identity, address and bank details, undertakings, document
           checklist, prior enrolment and field verification.
-        field_dictionary: storage:inputs/women_and_child_development_department/pm_matru_vandana_yojana_field_dictionary.csv
+        field_dictionary: storage:inputs/women_and_child_development_department/pm_matru_vandana_yojana/pm_matru_vandana_yojana_field_dictionary.csv
         table_display_names:
           pmmvy_beneficiary_id: "Beneficiary Identity"
           pmmvy_husband_id: "Husband Identity"
