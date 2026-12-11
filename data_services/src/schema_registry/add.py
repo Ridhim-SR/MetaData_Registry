@@ -37,7 +37,7 @@ from ruamel.yaml.comments import CommentedMap
 
 from src.schema_registry import inputs
 from src.schema_registry.catalog import parse_catalog
-from src.schema_registry.curate import validate_schema, validate_tag
+from src.schema_registry.curate import validate_schema
 from src.schema_registry.parsers.csv_schema_parser import _normalize_header
 from src.schema_registry.pipeline import parse_source
 from src.schema_registry.tagging import fill_missing_tags
