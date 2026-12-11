@@ -9,7 +9,6 @@ from metadata.generated.schema.entity.data.database import Database
 from metadata.generated.schema.entity.data.table import DataType, Table
 from metadata.ingestion.ometa.client import APIError
 
-from src.schema_registry.curate import CLASSIFICATION_LEVELS
 from src.schema_registry.add import add
 from src.schema_registry.catalog import load_catalog
 from src.schema_registry.openmetadata.publish import (
@@ -174,13 +173,13 @@ def test_publish_table_builds_full_entity_chain(tmp_path):
     created = [call.args[0] for call in client.create_or_update.call_args_list]
 
     # FieldTag (with the tags the metadata file supplies for firm_name and
-    # total_cost) and the MDSF classification (with all 7 level tags) are
-    # ensured before the table request, so every tagFQN the columns
-    # reference resolves against a real tag.
+    # total_cost) is ensured before the table request, so every tagFQN the
+    # columns reference resolves against a real tag. The MDSF level is a
+    # column custom property, not a tag, so no MDSF classification is made.
     classification_requests = [r for r in created if type(r).__name__ == "CreateClassificationRequest"]
-    assert [_unwrap(r.name) for r in classification_requests] == ["FieldTag", "MDSF"]
+    assert [_unwrap(r.name) for r in classification_requests] == ["FieldTag"]
     tag_requests = [r for r in created if type(r).__name__ == "CreateTagRequest"]
-    assert [_unwrap(r.name) for r in tag_requests] == ["Firm/Contractor-Identifier", "Financial", *CLASSIFICATION_LEVELS]
+    assert [_unwrap(r.name) for r in tag_requests] == ["Firm/Contractor-Identifier", "Financial"]
 
     service_request = next(r for r in created if type(r).__name__ == "CreateDatabaseServiceRequest")
     database_request = next(r for r in created if type(r).__name__ == "CreateDatabaseRequest")
@@ -196,12 +195,6 @@ def test_publish_table_builds_full_entity_chain(tmp_path):
     assert _unwrap(table_request.displayName) == "Test Table"
     columns = {_unwrap(c.name): c for c in table_request.columns}
     assert list(columns) == ["sno", "firm_name", "total_cost"]
-    # The PUT carries only the non-MDSF tags: OpenMetadata merges the
-    # submitted list with the stored one, and two labels of the
-    # mutuallyExclusive MDSF classification in that merge make the server
-    # answer HTTP 400 -- which deadlocked --reclassify (the old MDSF.PII
-    # could never be swapped for MDSF.Public). The MDSF labels travel in
-    # the JSON-Patch that follows, which replaces the stored list exactly.
     assert [t.tagFQN.root for t in columns["sno"].tags] == []
     assert [t.tagFQN.root for t in columns["firm_name"].tags] == [
         "FieldTag.Firm/Contractor-Identifier",
@@ -209,9 +202,14 @@ def test_publish_table_builds_full_entity_chain(tmp_path):
     assert [t.tagFQN.root for t in columns["total_cost"].tags] == ["FieldTag.Financial"]
     patch_body = _last_patch_body(client, "/tables/")
     assert [[t["tagFQN"] for t in patch_body[f"/columns/{i}/tags"]] for i in range(3)] == [
-        [],  # sno: no rule recognises it, so no classification
-        ["FieldTag.Firm/Contractor-Identifier", "MDSF.PII"],
-        ["FieldTag.Financial", "MDSF.Financial"],
+        [],  # sno: no tag
+        ["FieldTag.Firm/Contractor-Identifier"],
+        ["FieldTag.Financial"],
+    ]
+    assert [patch_body[f"/columns/{i}/extension"] for i in range(3)] == [
+        {},
+        {"classification": "PII"},
+        {"classification": "Financial"},
     ]
     assert "/displayName" not in _last_patch_body(client, "/databases/")
     assert _last_patch_body(client, "/tables/")["/displayName"] == "Test Table"
@@ -256,8 +254,11 @@ def test_publish_tables_batches_requests_and_preserves_per_table_results(tmp_pat
     assert [op["path"] for op in json.loads(table_patches[0].kwargs["data"])] == [
         "/extension",
         "/columns/0/tags",
+        "/columns/0/extension",
         "/columns/1/tags",
+        "/columns/1/extension",
         "/columns/2/tags",
+        "/columns/2/extension",
     ]
 
 
@@ -321,21 +322,20 @@ def test_publish_table_pushes_classification_and_glossary_term(tmp_path):
 
     # beneficiary_email got no business metadata -- auto-classified as
     # PII purely from its name (curate.py's AUTO_CLASSIFICATION_RULES).
-    # The label rides in the post-PUT patch, not the PUT itself (see the
-    # mutuallyExclusive note in test_publish_table_builds_full_entity_chain).
+    # The level goes to the column's classification property, not a tag.
     assert [t.tagFQN.root for t in columns["beneficiary_email"].tags] == []
     index = {_unwrap(c.name): i for i, c in enumerate(table_request.columns)}
-    assert [t["tagFQN"] for t in patch_body[f"/columns/{index['beneficiary_email']}/tags"]] == ["MDSF.PII"]
+    assert patch_body[f"/columns/{index['beneficiary_email']}/tags"] == []
+    assert patch_body[f"/columns/{index['beneficiary_email']}/extension"] == {"classification": "PII"}
 
     # remarks' classification/glossary_term came from the business metadata
-    # file, not auto-detection. The glossary term is not part of the MDSF
-    # exclusivity problem, so the PUT carries it; the classification is
-    # added by the patch.
+    # file, not auto-detection. The glossary term is a tag label; the
+    # classification is the column's property.
     assert [t.tagFQN.root for t in columns["remarks"].tags] == ["BusinessGlossary.Field Note"]
-    assert sorted(t["tagFQN"] for t in patch_body[f"/columns/{index['remarks']}/tags"]) == [
+    assert [t["tagFQN"] for t in patch_body[f"/columns/{index['remarks']}/tags"]] == [
         "BusinessGlossary.Field Note",
-        "MDSF.Confidential",
     ]
+    assert patch_body[f"/columns/{index['remarks']}/extension"] == {"classification": "Confidential"}
 
 
 def test_publish_table_pushes_dataset_category_and_description_to_database(tmp_path):
@@ -436,9 +436,8 @@ def test_publish_table_clears_stale_category_and_description_on_republish(tmp_pa
     }
     assert patch_body["/description"] == ""
 
-    # the PUT carries only the non-MDSF tags; the curated MDSF
-    # classifications (plus the tags submitted in the metadata file) land in
-    # the JSON-Patch that follows the PUT
+    # the column tags (from the metadata file) ride on the PUT and again in
+    # the JSON-Patch that follows it
     table_request = client.create_or_update.call_args_list[-1].args[0]
     assert [
         [str(_unwrap(t.tagFQN)) for t in (c.tags or [])]
@@ -449,9 +448,9 @@ def test_publish_table_clears_stale_category_and_description_on_republish(tmp_pa
         ["FieldTag.Financial"],
     ]
     assert [[t["tagFQN"] for t in _last_patch_body(client, "/tables/")[f"/columns/{i}/tags"]] for i in range(3)] == [
-        [],  # sno: no rule recognises it, so no classification
-        ["FieldTag.Firm/Contractor-Identifier", "MDSF.PII"],
-        ["FieldTag.Financial", "MDSF.Financial"],
+        [],  # sno: no tag
+        ["FieldTag.Firm/Contractor-Identifier"],
+        ["FieldTag.Financial"],
     ]
 
 
@@ -479,19 +478,22 @@ def test_publish_table_patches_column_tags_right_after_the_put(tmp_path):
     assert [(op["op"], op["path"]) for op in ops] == [
         ("add", "/extension"),
         ("add", "/columns/0/tags"),
+        ("add", "/columns/0/extension"),
         ("add", "/columns/1/tags"),
+        ("add", "/columns/1/extension"),
         ("add", "/columns/2/tags"),
+        ("add", "/columns/2/extension"),
     ]
     tag_ops = [op for op in ops if op["path"].endswith("/tags")]
     assert [[tag["tagFQN"] for tag in op["value"]] for op in tag_ops] == [
-        [],  # sno: no rule recognises it, so no classification
-        ["FieldTag.Firm/Contractor-Identifier", "MDSF.PII"],
-        ["FieldTag.Financial", "MDSF.Financial"],
+        [],  # sno: no tag
+        ["FieldTag.Firm/Contractor-Identifier"],
+        ["FieldTag.Financial"],
     ]
     # the labels are the same TagLabel shape OpenMetadata stores, so the patch
     # overwrites rather than appends
     assert tag_ops[1]["value"][-1] == {
-        "tagFQN": "MDSF.PII",
+        "tagFQN": "FieldTag.Firm/Contractor-Identifier",
         "source": "Classification",
         "labelType": "Automated",
         "state": "Confirmed",
@@ -521,8 +523,8 @@ def test_publish_table_patches_an_empty_tag_list_to_clear_a_stale_label(tmp_path
     assert tag_ops[0] == {"op": "add", "path": "/columns/0/tags", "value": []}
     # the other columns still carry their curated labels
     assert [[tag["tagFQN"] for tag in op["value"]] for op in tag_ops[1:]] == [
-        ["FieldTag.Firm/Contractor-Identifier", "MDSF.PII"],
-        ["FieldTag.Financial", "MDSF.Financial"],
+        ["FieldTag.Firm/Contractor-Identifier"],
+        ["FieldTag.Financial"],
     ]
 
 
@@ -645,7 +647,7 @@ def test_add_generated_tags_reach_openmetadata_and_stay_unique(tmp_path, monkeyp
     curated_tags = {row["name"]: row["tag"] for row in storage.read_csv(curated_path)}
     assert curated_tags == {"work_id": "Identifier", "free_text": "Remarks"}
     assert first_arrays == [
-        ["FieldTag.Identifier", "MDSF.Internal"],
+        ["FieldTag.Identifier"],
         ["FieldTag.Remarks"],
     ]
 
@@ -658,7 +660,7 @@ def test_add_generated_tags_reach_openmetadata_and_stay_unique(tmp_path, monkeyp
 
 
 def test_ensure_classification_is_idempotent(tmp_path):
-    """Re-publishing must not recreate the MDSF classification/tags --
+    """Re-publishing must not recreate the FieldTag classification/tags --
     an existing classification and its tags are left alone."""
 
     storage = _ingested_storage(tmp_path)
@@ -972,7 +974,7 @@ def test_publish_table_replaces_column_tags_instead_of_merging(tmp_path):
     _run_with(tmp_path, storage, "beneficiary_email character varying(100), remarks text", category="CAT-3")
     client = _fake_client()
     publish_table(client, storage, "pwd.vishwakarma.t1")
-    assert _last_patch_body(client, "/tables/")["/columns/0/tags"][0]["tagFQN"] == "MDSF.PII"
+    assert _last_patch_body(client, "/tables/")["/columns/0/extension"] == {"classification": "PII"}
 
     _run_with(
         tmp_path, storage, "beneficiary_email character varying(100), remarks text",
@@ -984,10 +986,11 @@ def test_publish_table_replaces_column_tags_instead_of_merging(tmp_path):
     ops = json.loads(call.kwargs["data"])
     assert {op["op"] for op in ops} == {"add"}
     body = {op["path"]: op["value"] for op in ops}
-    assert [t["tagFQN"] for t in body["/columns/0/tags"]] == ["MDSF.Internal"]
-    # column 0 no longer shows the PII label from the first publish -- that's
-    # the merge quirk this patch exists for
-    assert [t["tagFQN"] for t in body["/columns/1/tags"]] == []  # remarks: no rule, so no level
+    assert body["/columns/0/extension"] == {"classification": "Internal"}
+    # column 0 no longer shows the PII level from the first publish -- the
+    # patch replaces the column's property instead of merging it
+    assert body["/columns/1/extension"] == {}  # remarks: no rule, so no level
+    assert body["/columns/0/tags"] == [] and body["/columns/1/tags"] == []
 
 
 def test_publish_table_matches_column_tags_by_name_not_request_order(tmp_path):
@@ -1007,8 +1010,8 @@ def test_publish_table_matches_column_tags_by_name_not_request_order(tmp_path):
     publish_table(client, storage, "pwd.vishwakarma.t1")
 
     body = _last_patch_body(client, "/tables/")
-    assert [t["tagFQN"] for t in body["/columns/0/tags"]] == []  # remarks, now first on the server
-    assert body["/columns/1/tags"][0]["tagFQN"] == "MDSF.PII"
+    assert body["/columns/0/extension"] == {}  # remarks, now first on the server
+    assert body["/columns/1/extension"] == {"classification": "PII"}
 
 
 def _set_column_classification(storage, table_id: str, name: str, classification: str) -> None:
@@ -1593,3 +1596,79 @@ def test_denied_column_hindi_name_patch_still_sets_tags_and_descriptions(tmp_pat
     assert [op["path"] for op in retry if op["path"].endswith("/tags")] == [
         "/columns/0/tags", "/columns/1/tags", "/columns/2/tags",
     ]
+
+
+# --- Column classification lives in the column's `classification` custom
+# property (extension), not in an MDSF.* tag next to the FieldTag tags.
+
+def _all_tag_fqns(patch_body: dict) -> list[str]:
+    return [t["tagFQN"] for path, tags in patch_body.items() if path.endswith("/tags") for t in tags]
+
+
+def test_publish_table_puts_classification_in_the_column_extension(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    client = _fake_client()
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    body = _last_patch_body(client, "/tables/")
+    assert body["/columns/0/extension"] == {}  # sno: no rule recognises it
+    assert body["/columns/1/extension"] == {"classification": "PII"}  # firm_name
+    assert body["/columns/2/extension"] == {"classification": "Financial"}  # total_cost
+    assert [[t["tagFQN"] for t in body[f"/columns/{i}/tags"]] for i in range(3)] == [
+        [],
+        ["FieldTag.Firm/Contractor-Identifier"],
+        ["FieldTag.Financial"],
+    ]
+
+
+def test_publish_table_creates_no_mdsf_classification_or_tags(tmp_path):
+    storage = _ingested_storage(tmp_path)
+    client = _fake_client()
+
+    publish_table(client, storage, "pwd.vishwakarma.tbd_confirm_with_pwd")
+
+    created = [call.args[0] for call in client.create_or_update.call_args_list]
+    assert [_unwrap(r.name) for r in created if type(r).__name__ == "CreateClassificationRequest"] == ["FieldTag"]
+    assert [_unwrap(r.name) for r in created if type(r).__name__ == "CreateTagRequest"] == [
+        "Firm/Contractor-Identifier",
+        "Financial",
+    ]
+
+
+def test_publish_table_clears_a_blanked_classification(tmp_path):
+    storage = LocalObjectStorage(tmp_path / "storage")
+    lookups.register_department(storage, "pwd", "Public Works Department")
+    _run_with(tmp_path, storage, "beneficiary_email character varying(100), remarks text", category="CAT-3")
+    client = _fake_client()
+    publish_table(client, storage, "pwd.vishwakarma.t1")
+    assert _last_patch_body(client, "/tables/")["/columns/0/extension"] == {"classification": "PII"}
+
+    _set_column_classification(storage, "pwd.vishwakarma.t1", "beneficiary_email", "")
+    publish_table(client, storage, "pwd.vishwakarma.t1")
+
+    assert _last_patch_body(client, "/tables/")["/columns/0/extension"] == {}
+
+
+def test_publish_rejects_an_unknown_classification_in_a_tampered_snapshot(tmp_path):
+    storage = LocalObjectStorage(tmp_path / "storage")
+    lookups.register_department(storage, "pwd", "Public Works Department")
+    _run_with(tmp_path, storage, "beneficiary_email character varying(100), remarks text", category="CAT-3")
+    _set_column_classification(storage, "pwd.vishwakarma.t1", "remarks", "Secret")
+
+    with pytest.raises(ValueError, match="Unknown classification 'Secret'"):
+        publish_table(_fake_client(), storage, "pwd.vishwakarma.t1")
+
+
+def test_publish_keeps_a_cat_level_column_classification_as_text(tmp_path):
+    storage = LocalObjectStorage(tmp_path / "storage")
+    lookups.register_department(storage, "pwd", "Public Works Department")
+    _run_with(tmp_path, storage, "beneficiary_email character varying(100), remarks text", category="CAT-3")
+    _set_column_classification(storage, "pwd.vishwakarma.t1", "beneficiary_email", "CAT-3")
+    client = _fake_client()
+
+    publish_table(client, storage, "pwd.vishwakarma.t1")
+
+    body = _last_patch_body(client, "/tables/")
+    assert body["/columns/0/extension"] == {"classification": "CAT-3"}
+    assert not [fqn for fqn in _all_tag_fqns(body) if fqn.startswith("MDSF.")]

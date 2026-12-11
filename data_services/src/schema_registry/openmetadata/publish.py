@@ -152,30 +152,17 @@ def _replace_entity_fields(
     _patch_entity(client, rest_suffix, entity_id, patch)
 
 
-# Where curate.py's per-column `tag`/`classification`/`glossary_term`
-# values land in OpenMetadata -- one fixed Classification for each of the
-# first two (their values are a small, code-defined vocabulary: KNOWN_TAGS
-# and CLASSIFICATION_LEVELS in curate.py; KNOWN_TAGS is derived from
-# AUTO_TAG_RULES but the rules no longer assign anything themselves), one
-# fixed Glossary for the third (its values are free text from a department's
-# Field Dictionary).
+# Where curate.py's per-column `tag`/`glossary_term` values land in
+# OpenMetadata -- one fixed Classification for `tag` (a small, code-defined
+# vocabulary: KNOWN_TAGS in curate.py, derived from AUTO_TAG_RULES), one
+# fixed Glossary for `glossary_term` (free text from a department's Field
+# Dictionary). A column's `classification` (its MDSF level) is NOT a tag: it
+# goes to the column's COLUMN_CLASSIFICATION_PROPERTY custom property, so it
+# never sits next to a FieldTag of the same name ("Financial", "PII").
 _TAG_CLASSIFICATION = "FieldTag"
-_MDSF_CLASSIFICATION = "MDSF"
 _SENSITIVITY_CLASSIFICATION = "DataSensitivity"
 _GLOSSARY = "BusinessGlossary"
 
-# The MDSF per-field levels, reused verbatim as the OpenMetadata tag
-# descriptions so anyone browsing the catalog sees what a level means
-# without leaving OpenMetadata.
-_MDSF_LEVEL_DESCRIPTIONS = {
-    "Public": "No risk of disclosure or re-identification.",
-    "Internal": "Internal use only; low sensitivity.",
-    "Confidential": "Sensitive; restricted access.",
-    "Restricted": "Highly sensitive; need-to-know basis.",
-    "PII": "Personally identifiable information.",
-    "Financial": "Financial data requiring protection.",
-    "Health": "Health or medical data.",
-}
 
 # Only the Postgres types curate.py's KNOWN_POSTGRES_TYPES actually allows
 # through -- everything else already fails validation before it gets here.
@@ -251,45 +238,27 @@ def _tag_label(tag_fqn: str, source: TagSource) -> TagLabel:
 
 
 def _column_tags(row: dict) -> list[TagLabel]:
-    """curate.py's `tag`/`classification`/`glossary_term` columns, mapped to
-    where publish_table() ensures them to live in OpenMetadata (see
-    _ensure_tags_and_terms)."""
+    """curate.py's `tag`/`glossary_term` columns, mapped to where
+    publish_table() ensures them to live in OpenMetadata (see
+    _ensure_tags_and_terms). `classification` is not a tag -- see
+    _column_extension()."""
 
     tags = []
     if row.get("tag"):
         tags.append(_tag_label(f"{_TAG_CLASSIFICATION}.{row['tag']}", TagSource.Classification))
-    if row.get("classification"):
-        tags.append(_tag_label(f"{_MDSF_CLASSIFICATION}.{row['classification']}", TagSource.Classification))
     if row.get("glossary_term"):
         tags.append(_tag_label(f"{_GLOSSARY}.{row['glossary_term']}", TagSource.Glossary))
     return tags
 
 
-def _columns_for_put(columns: list[Column]) -> list[Column]:
-    """Strip the MDSF classification labels from the CreateTableRequest.
+def _column_extension(row: dict) -> dict:
+    """The column's custom properties: its MDSF level, or `{}` when the
+    curated value is blank -- sent on every publish, so a cleared level
+    really clears (verified on local OpenMetadata 2.0.2: a JSON-Patch `add`
+    of `{}` on `columns/N/extension` empties it)."""
 
-    create_or_update()'s PUT merges each column's submitted tags with the
-    ones already on the entity (tag_usage rows the table API GET doesn't
-    even return), and OpenMetadata 2.x rejects that merged list when it
-    holds two labels of the mutuallyExclusive MDSF classification
-    (MDSF.PII + MDSF.Public) with HTTP 400. That made a reclassify
-    deadlock: the PUT that carries the new level could never land because
-    the old one was still stored. Send only the non-MDSF tags (FieldTag /
-    glossary terms merge harmlessly) and let _replace_column_fields()'s
-    JSON-Patch -- an `add` on the exact `columns/N/tags` member, which
-    replaces it -- set the exact list afterwards; that *does* swap the old
-    MDSF label for the new one (verified against local OpenMetadata 2.0.2)."""
-
-    put_columns = []
-    for column in columns:
-        clone = column.model_copy(deep=True)
-        clone.tags = [
-            tag
-            for tag in (column.tags or [])
-            if not str(tag.model_dump(mode="json").get("tagFQN", "")).startswith(_MDSF_CLASSIFICATION + ".")
-        ]
-        put_columns.append(clone)
-    return put_columns
+    classification = (row.get("classification") or "").strip()
+    return {COLUMN_CLASSIFICATION_PROPERTY: classification} if classification else {}
 
 
 def _display_label(row: dict) -> str:
@@ -716,7 +685,7 @@ def _check_category_covers_columns(table_id: str, category: str, curated_columns
 
     Only columns whose `classification` is itself a CAT-<n> value take part.
     curate.CLASSIFICATION_LEVELS' 7-level vocabulary (Public, Internal, ...)
-    is a different axis, published under the MDSF classification, so those
+    is a different axis, published as the column's classification property, so those
     columns deliberately don't feed this check."""
 
     column_levels = {
@@ -749,9 +718,9 @@ def _check_category_covers_columns(table_id: str, category: str, curated_columns
 
 def _ensure_sensitivity_tag(client: OpenMetadata, category: str) -> None:
     """Dataset-level `category` (publish_table) -- the MDSF CAT-1..CAT-4
-    vocabulary attached to the Database entity. Column levels live in
-    _ensure_mdsf_levels instead: they are a different axis (per-field
-    sensitivity), published under the MDSF classification.
+    vocabulary attached to the Database entity. Column levels are a
+    different axis (per-field sensitivity), published as each column's
+    COLUMN_CLASSIFICATION_PROPERTY custom property (_column_extension).
 
     Validated here as well as in pipeline.run(): publish_table() is also
     called on its own (republish, standalone republish), and `category` may
@@ -775,38 +744,6 @@ def _ensure_sensitivity_tag(client: OpenMetadata, category: str) -> None:
     )
 
 
-def _ensure_mdsf_levels(client: OpenMetadata) -> None:
-    """Create the MDSF tag classification and all of its level tags.
-
-    All of CLASSIFICATION_LEVELS, not just the levels this snapshot uses, so
-    a column tagged later (or by another department) always resolves; also
-    `mutuallyExclusive` so a column carries at most one level, matching
-    curate_schema()'s single-`classification` model.
-    """
-
-    existing = _get_or_none(client, Classification, _MDSF_CLASSIFICATION)
-    if existing is None:
-        _create_or_update(
-            client,
-            CreateClassificationRequest(
-                name=_MDSF_CLASSIFICATION,
-                description=(
-                    "MDSF per-field data classification levels, ordered from least to "
-                    "most restrictive. Applied per column by the schema-registry pipeline."
-                ),
-                mutuallyExclusive=True,
-            ),
-        )
-    for level in CLASSIFICATION_LEVELS:
-        if _get_or_none(client, Tag, f"{_MDSF_CLASSIFICATION}.{level}") is None:
-            _ensure_tag(
-                client,
-                _MDSF_CLASSIFICATION,
-                level,
-                _MDSF_LEVEL_DESCRIPTIONS.get(level, ""),
-            )
-
-
 _CATEGORY_RE = re.compile(r"^CAT-(\d+)$", re.IGNORECASE)
 
 def _patch_table_fields(
@@ -817,7 +754,8 @@ def _patch_table_fields(
     curated_path: str,
     display_name: str = "",
 ) -> None:
-    """Set the table extension and each column's tags/descriptions.
+    """Set the table extension and each column's tags, classification
+    (column extension) and descriptions.
 
     Two OpenMetadata 2.0.2 update quirks make the explicit patch necessary:
 
@@ -842,6 +780,7 @@ def _patch_table_fields(
 
     server_columns = [c for c in (getattr(table, "columns", None) or []) if c is not None]
     server_names = [str(_unwrap(c.name)) for c in server_columns]
+    curated_by_name = {str(row["name"]): row for row in curated_columns}
     fields = {
         "extension": {
             EXTRA_METADATA_PROPERTY: _extra_metadata_json(curated_columns, curated_path),
@@ -855,6 +794,7 @@ def _patch_table_fields(
             raise ValueError(f"Column '{name}' missing from {_fqn(table)} after publish -- can't set its fields.")
         index = server_names.index(name)
         fields[f"columns/{index}/tags"] = [t.model_dump(mode="json", exclude_none=True) for t in column.tags or []]
+        fields[f"columns/{index}/extension"] = _column_extension(curated_by_name.get(name, {}))
         description = _unwrap(getattr(column, "description", None)) or ""
         if description:
             fields[f"columns/{index}/description"] = description
@@ -891,7 +831,7 @@ def _ensure_tags_and_terms(client: OpenMetadata, curated_columns: list[dict]) ->
     run against a snapshot curated before that validation existed."""
 
     tags = _unique_in_order(row.get("tag", "") for row in curated_columns)
-    classifications = _unique_in_order(row.get("classification", "") for row in curated_columns)
+    classifications = _unique_in_order((row.get("classification") or "").strip() for row in curated_columns)
     glossary_terms = _unique_in_order(row.get("glossary_term", "") for row in curated_columns)
 
     for tag in tags:
@@ -899,6 +839,11 @@ def _ensure_tags_and_terms(client: OpenMetadata, curated_columns: list[dict]) ->
             raise ValueError(
                 f"Unknown tag '{tag}' -- allowed: {', '.join(KNOWN_TAGS)}. "
                 f"Add it to KNOWN_TAGS in curate.py if it is a real new tag."
+            )
+    for classification in classifications:
+        if classification not in CLASSIFICATION_LEVELS and not _CATEGORY_RE.match(classification):
+            raise ValueError(
+                f"Unknown classification '{classification}' -- allowed: {', '.join(CLASSIFICATION_LEVELS)}."
             )
     for term in glossary_terms:
         if not validate_glossary_term(term):
@@ -920,8 +865,6 @@ def _ensure_tags_and_terms(client: OpenMetadata, curated_columns: list[dict]) ->
                 tag,
                 f"Supplied by a reviewed field dictionary or metadata draft for '{tag}'.",
             )
-    if classifications:
-        _ensure_mdsf_levels(client)
     if glossary_terms:
         _ensure_glossary(
             client, _GLOSSARY, "Business terms attached to columns via a department's Field Dictionary (business_metadata_file)."
@@ -1005,7 +948,7 @@ def _prepare_table(
         displayName=table_row.get("display_name") or None,
         tableType=TableType.Regular,
         databaseSchema=_fqn(schema),
-        columns=_columns_for_put(columns),
+        columns=columns,
     )
     return _PreparedTable(
         table_id=table_id,
