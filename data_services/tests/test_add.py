@@ -540,3 +540,33 @@ def test_add_generates_tags_in_a_labour_field_dictionary(setup, monkeypatch):
         if key.replace("\\", "/").endswith("/source.csv")
     )
     assert storage.read_bytes(archived_source) == original
+
+
+def test_add_generates_tags_in_an_irrigation_field_dictionary(setup, monkeypatch):
+    """Irrigation's dictionaries have their own validation branch in add() and
+    their own layout (a `Tags` column, camelCase names, optional Table Name).
+    add() fills the blank `Tags` cells and keeps the ones given."""
+    storage, catalog, _, tmp_path = setup
+    source = tmp_path / "canals.csv"
+    source.write_text(
+        "Name,Description,Data Format,Mandatory,Dataset Name,Tags\n"
+        "applicantMobile,Mobile number,Text,Yes,Canals,\n"
+        "totalCost,Cost of the work,Number,Yes,Canals,Quantity\n"
+        "zzzMisc,Something,Text,No,Canals,\n"
+    )
+    original = source.read_bytes()
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "irrigation_dept", "canals", department_name="Irrigation Department")
+
+    uploaded = {row["Name"]: row for row in storage.read_csv("inputs/irrigation_dept/canals/canals.csv")}
+    assert uploaded["applicantMobile"]["Tags"] == "PII"
+    assert uploaded["totalCost"]["Tags"] == "Quantity"
+    assert uploaded["zzzMisc"]["Tags"] == ""
+    assert uploaded["totalCost"]["Description"] == "Cost of the work"
+    archived_source = next(
+        key for key in storage.list("intake/add/irrigation_dept/canals/")
+        if key.replace("\\", "/").endswith("/source.csv")
+    )
+    assert storage.read_bytes(archived_source) == original

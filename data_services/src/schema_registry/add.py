@@ -348,6 +348,80 @@ def _tagged_field_dictionary(
     )
 
 
+def _irrigation_rows(text: str) -> tuple[list[str], list[dict[str, str]]]:
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    return list(reader.fieldnames or []), list(reader)
+
+
+def _irrigation_key(row: dict, dataset: str) -> tuple[str, str]:
+    """(table name, field name) exactly as parse_irrigation_field_dictionary
+    groups a row: Table Name when given, otherwise the dataset id."""
+
+    from src.schema_registry.parsers.irrigation_parser import _NAME_HEADERS, _cell
+
+    return _cell(row, "Table Name") or dataset, _cell(row, *_NAME_HEADERS)
+
+
+def _tagged_irrigation_dictionary(
+    storage: ObjectStorage, catalog_path: Path, department: str, dataset: str, source_bytes: bytes,
+) -> bytes:
+    """Irrigation's own field-dictionary layout with every blank `Tags` cell
+    filled: kept from the catalog's current dictionary or the stored
+    snapshots when one exists there, otherwise generated. Given tags are
+    never changed, and every other cell is written back untouched."""
+
+    headers, rows = _irrigation_rows(inputs.decode(source_bytes))
+    tag_header = "Tags" if "Tags" in headers else "Tag" if "Tag" in headers else None
+
+    existing: dict[tuple[str, str], str] = {}
+    existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+    if existing_ref:
+        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+        old_headers, old_rows = _irrigation_rows(inputs.decode(existing_bytes))
+        old_tag_header = "Tags" if "Tags" in old_headers else "Tag" if "Tag" in old_headers else None
+        if old_tag_header:
+            for row in old_rows:
+                if (row.get(old_tag_header) or "").strip():
+                    existing[_irrigation_key(row, dataset)] = row[old_tag_header].strip()
+
+    by_table: dict[str, list[dict]] = {}
+    for row in rows:
+        table_name, field_name = _irrigation_key(row, dataset)
+        submitted = (row.get(tag_header) or "").strip() if tag_header else ""
+        by_table.setdefault(table_name, []).append({"name": field_name, "tag": submitted})
+
+    tags_to_write: dict[tuple[str, str], str] = {}
+    for table_name, columns in by_table.items():
+        previous = {
+            **_previous_tags(storage, department, dataset, table_name),
+            **{name: tag for (table, name), tag in existing.items() if table == table_name},
+        }
+        submitted = {column["name"]: column["tag"] for column in columns if column["tag"]}
+        generated = fill_missing_tags(columns, submitted, previous)
+        for column in columns:
+            name = column["name"]
+            if column["tag"]:
+                continue
+            tag = generated.get(name) or (previous.get(name) or "").strip()
+            if tag:
+                tags_to_write[(table_name, name)] = tag
+
+    if not tags_to_write:
+        return source_bytes
+    if not tag_header:
+        tag_header = "Tags"
+        headers.append(tag_header)
+    for row in rows:
+        tag = tags_to_write.get(_irrigation_key(row, dataset))
+        if tag:
+            row[tag_header] = tag
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=headers, extrasaction="raise")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8")
+
+
 def _field_dictionary_tags(text: str) -> dict[str, dict[str, str]]:
     from src.schema_registry.parsers.field_dictionary_parser import parse_field_dictionary_text
 
@@ -551,6 +625,7 @@ def add(
                 f"{department}.{dataset}.{lookups.slugify(parsed_name)}",
                 details["columns"],
             )
+        source_upload_bytes = _tagged_irrigation_dictionary(storage, catalog_path, department, dataset, source_bytes)
     elif department == "labour_department":
         # One Field Dictionary CSV per dataset, converted from the department's
         # workbook by parsers/labour_xlsx.py. Same header check as every other
