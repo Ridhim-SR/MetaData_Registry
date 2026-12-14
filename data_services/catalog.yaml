@@ -980,6 +980,102 @@ departments:
             source: storage:inputs/horticulture_department/dbt_schemes/YearMaster.csv
             format: csv
             metadata: storage:inputs/horticulture_department/dbt_schemes/YearMaster_metadata.csv
+      district_vegetable_crops:
+        display_name: District-wise Area and Production of Vegetable Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area and production of vegetable crops in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_vegetable_crops/district_vegetable_crops_field_dictionary.csv
+      district_fruit_crops:
+        display_name: District-wise Area and Production of Fruit Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area and production of fruit crops in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_fruit_crops/district_fruit_crops_field_dictionary.csv
+      district_spice_crops:
+        display_name: District-wise Area and Production of Spice Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area and production of spice crops in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_spice_crops/district_spice_crops_field_dictionary.csv
+      district_flower_crops:
+        display_name: District-wise Area and Production of Flower Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area and loose, cut and total production of flower crops in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_flower_crops/district_flower_crops_field_dictionary.csv
+      district_medicinal_crops:
+        display_name: District-wise Area and Production of Medicinal Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area and production of medicinal crops in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_medicinal_crops/district_medicinal_crops_field_dictionary.csv
+      district_mentha:
+        display_name: District-wise Area, Production and Productivity of Mentha, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise area, production and productivity of mentha for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_mentha/district_mentha_field_dictionary.csv
+      district_mushroom_production:
+        display_name: District-wise Mushroom Production, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: District-wise production of Dhingri and Button mushroom in Uttar Pradesh for 2025-26.
+        field_dictionary: storage:inputs/horticulture_department/district_mushroom_production/district_mushroom_production_field_dictionary.csv
+      crop_wise_final_estimate:
+        display_name: Crop-wise Final Estimate of Horticulture Crops, Uttar Pradesh
+        category: CAT-3
+        dataset_type: Administrative
+        schema_source: Department Provided
+        owner: Horticulture Department
+        steward:
+        frequency: Annual
+        timeline: 2025-26
+        api_available:
+        description: State-level final estimate of area, production and productivity of horticulture crops for 2025-26, with loose and cut break-up for flowers.
+        field_dictionary: storage:inputs/horticulture_department/crop_wise_final_estimate/crop_wise_final_estimate_field_dictionary.csv
   women_and_child_development_department:
     name: Women and Child Development Department
     description: >-
