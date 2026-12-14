@@ -24,6 +24,12 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set VITE_API_BASE_URL=http://localhost:8001&& npm run dev --workspace=web -- --port 5174 --strictPort"],
       "port": 5174
+    },
+    {
+      "name": "web-live-api",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set API_PROXY_TARGET=http://10.0.96.105:4100&& npm run dev --workspace=web -- --port 5175 --strictPort"],
+      "port": 5175
     }
   ]
 }
