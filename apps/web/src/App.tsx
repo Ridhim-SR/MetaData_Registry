@@ -7,6 +7,7 @@ import { DashboardPage } from "./pages/Dashboard";
 import { DatasetDetailPage } from "./pages/DatasetDetail";
 import { DepartmentDetailPage } from "./pages/DepartmentDetail";
 import { DepartmentsPage } from "./pages/Departments";
+import { DepartmentRelationsPage } from "./pages/DepartmentRelations";
 import { DiscoverPage } from "./pages/Discover";
 import { DisclaimerPage } from "./pages/Disclaimer";
 import { IngestionPage } from "./pages/Ingestion";
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="datasets/:datasetFqn/tables/:tableName" element={<TablePage />} />
           <Route path="departments" element={<DepartmentsPage />} />
           <Route path="departments/:slug" element={<DepartmentDetailPage />} />
+          <Route path="relations" element={<DepartmentRelationsPage />} />
           <Route path="about" element={<AboutPage />} />
           <Route path="disclaimer" element={<DisclaimerPage />} />
           <Route path="privacy" element={<PrivacyPolicyPage />} />
