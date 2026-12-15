@@ -118,3 +118,15 @@ def test_a_csv_without_name_hindi_keeps_its_old_shape(tmp_path):
     assert parse_csv_columns(path) == [
         {"name": "amount", "data_type": "numeric", "length": None, "scale": None, "nullable": True, "default": None},
     ]
+
+
+def test_field_dictionary_columns_csv_carries_the_scale():
+    """Only field_dictionary_ingest's own columns CSV carries a scale; a
+    submitted schema CSV still keeps it None (tests above)."""
+    from src.schema_registry.parsers.csv_schema_parser import parse_field_dictionary_columns_text
+
+    columns = parse_field_dictionary_columns_text(
+        "name,data_type,length,scale,nullable\narea,numeric,12,3,False\nname,character varying,50,,False\n"
+    )
+    assert [(c["name"], c["length"], c["scale"]) for c in columns] == [("area", 12, 3), ("name", 50, None)]
+    assert parse_csv_text("name,data_type,length,scale\narea,numeric,12,3\n")[0]["scale"] is None

@@ -24,8 +24,10 @@ logger = get_logger(__name__)
 # `name_hindi` is a column attribute (OpenMetadata's Column.displayName), so
 # it travels in the split columns CSV rather than business metadata. It is
 # optional: a parser that doesn't answer it writes the column blank, and the
-# CSV parser then leaves the previous label alone.
-_COLUMN_FIELDS = ["name", "data_type", "length", "nullable", "default", "name_hindi"]
+# CSV parser then leaves the previous label alone. `scale` is the decimal
+# places of a "Decimal (p,s)" Format (`length` holds p); it is blank for every
+# other type, and a blank reads back as None -- exactly what it was before.
+_COLUMN_FIELDS = ["name", "data_type", "length", "scale", "nullable", "default", "name_hindi"]
 # `tag` is included so a Field Dictionary that answers it (an optional `tag`
 # column) actually reaches curate_schema() -- the parser used to compute it
 # and then drop it here, so a department's answer silently never landed.
@@ -127,7 +129,7 @@ def run_field_dictionary(
                     table_name=table_name,
                     source_file=str(columns_path),
                     storage=storage,
-                    source_format="csv",
+                    source_format="field_dictionary_csv",
                     schema_name=schema_name,
                     business_metadata_file=str(metadata_path),
                     openmetadata_client=openmetadata_client,
@@ -152,6 +154,7 @@ def run_field_dictionary(
                             "name": c["name"],
                             "data_type": c["data_type"],
                             "length": c["length"] if c["length"] is not None else "",
+                            "scale": c["scale"] if c.get("scale") is not None else "",
                             "nullable": str(c["nullable"]),
                             "default": c["default"] if c["default"] is not None else "",
                             "name_hindi": c.get("name_hindi", ""),

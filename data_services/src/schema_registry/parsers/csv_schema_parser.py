@@ -95,3 +95,17 @@ def parse_csv_text(text: str, label: str = "<text>") -> list[dict]:
     logger.info(f"csv_schema_parser: parsed {len(columns)} column(s) from {label}")
     return columns
 
+
+
+def parse_field_dictionary_columns_text(text: str, label: str = "<text>") -> list[dict]:
+    """The columns CSV that field_dictionary_ingest writes for each table:
+    the same shape as a submitted CSV, plus the field's decimal `scale`
+    (from a Format such as "Decimal (12,3)"), which only a Field Dictionary
+    carries. A submitted schema CSV still goes through parse_csv_text(),
+    which keeps scale None (see there)."""
+
+    columns = parse_csv_text(text, label)
+    scales = [(row.get("scale") or "").strip() for row in csv.DictReader(io.StringIO(text))]
+    for column, scale in zip(columns, scales):
+        column["scale"] = int(scale) if scale.isdigit() else None
+    return columns

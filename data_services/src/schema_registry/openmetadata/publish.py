@@ -193,6 +193,8 @@ _TYPE_MAP: dict[str, DataType] = {
 # OM server rejects these types without an explicit dataLength.
 _LENGTH_REQUIRED_TYPES = {DataType.CHAR, DataType.VARCHAR}
 _DEFAULT_LENGTH = 256
+# Types whose `scale` (decimal places) OpenMetadata shows beside precision.
+_SCALE_TYPES = {DataType.NUMERIC, DataType.DECIMAL}
 
 
 def get_client(host_port: str, jwt_token: str) -> OpenMetadata:
@@ -299,7 +301,23 @@ def _to_column(row: dict) -> Column:
     if data_type in _LENGTH_REQUIRED_TYPES:
         length = row.get("length")
         kwargs["dataLength"] = int(length) if length else _DEFAULT_LENGTH
+    kwargs.update(_precision_and_scale(row, data_type))
     return Column(**kwargs)
+
+
+def _precision_and_scale(row: dict, data_type: DataType) -> dict:
+    """`precision`/`scale` of a numeric(p,s) column -- `length` holds p.
+    Sent only when the curated row has a scale, so a column without one
+    (every non-decimal column, and every snapshot written before scale was
+    carried) publishes exactly as it did before."""
+
+    if data_type not in _SCALE_TYPES:
+        return {}
+    length = str(row.get("length") or "").strip()
+    scale = str(row.get("scale") or "").strip()
+    if not (length.isdigit() and scale.isdigit()):
+        return {}
+    return {"precision": int(length), "scale": int(scale)}
 
 
 def _is_denied(exc: Exception) -> bool:
