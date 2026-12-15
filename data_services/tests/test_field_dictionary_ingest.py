@@ -446,3 +446,28 @@ def test_unit_on_a_text_column_fails_that_table_only(tmp_path):
     assert results["t1"]["status"] == "ok"
     assert results["t2"]["status"] == "failed"
     assert "only allowed on numeric columns" in results["t2"]["error"]
+
+
+def test_a_decimal_formats_scale_reaches_the_curated_snapshot(tmp_path):
+    """"Decimal (12,3)" used to land as length 12 with the 3 dropped: the
+    columns CSV handed to pipeline.run() had no scale column."""
+
+    storage = LocalObjectStorage(tmp_path / "storage")
+    lookups.register_department(storage, "welfare", "Social Welfare Department")
+    path = tmp_path / "field_dictionary.csv"
+    path.write_text(
+        "Dataset Name,Dataset Field,Data Description,Format,Mandatory (Y/N)\n"
+        'crops,area,Area in hectare,"Decimal (12,3)",Y\n'
+        "crops,crop_name,Crop name,Text (50),Y\n",
+        encoding="utf-8",
+    )
+
+    results = run_field_dictionary(department="welfare", dataset="crops", source_file=str(path), storage=storage)
+
+    assert results["crops"]["status"] == "ok"
+    curated = {
+        c["name"]: c
+        for c in storage.read_csv(lookups.latest_curated_snapshot_path(storage, "welfare", "crops", "crops"))
+    }
+    assert (str(curated["area"]["length"]), str(curated["area"]["scale"])) == ("12", "3")
+    assert (str(curated["crop_name"]["length"]), str(curated["crop_name"]["scale"] or "")) == ("50", "")

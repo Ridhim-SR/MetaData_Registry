@@ -1672,3 +1672,20 @@ def test_publish_keeps_a_cat_level_column_classification_as_text(tmp_path):
     body = _last_patch_body(client, "/tables/")
     assert body["/columns/0/extension"] == {"classification": "CAT-3"}
     assert not [fqn for fqn in _all_tag_fqns(body) if fqn.startswith("MDSF.")]
+
+
+def test_a_decimal_column_with_a_scale_gets_precision_and_scale():
+    column = _to_column({"name": "area", "data_type": "numeric", "length": "12", "scale": "3"})
+
+    assert (column.precision, column.scale) == (12, 3)
+
+
+def test_a_column_without_a_scale_publishes_as_before():
+    for row in (
+        {"name": "area", "data_type": "numeric", "length": "12", "scale": ""},
+        {"name": "area", "data_type": "numeric", "length": "12"},
+        {"name": "id", "data_type": "integer", "length": "5", "scale": "0"},
+        {"name": "label", "data_type": "character varying", "length": "50", "scale": ""},
+    ):
+        column = _to_column(row)
+        assert (column.precision, column.scale) == (None, None), row

@@ -14,7 +14,11 @@ from src.schema_registry import inputs
 from src.schema_registry.registry import lookups, paths
 from src.schema_registry.curate import CATEGORY_LEVELS, curate_schema, validate_category, validate_schema
 from src.schema_registry.parsers import agriculture_parser
-from src.schema_registry.parsers.csv_schema_parser import _normalize_header, parse_csv_text
+from src.schema_registry.parsers.csv_schema_parser import (
+    _normalize_header,
+    parse_csv_text,
+    parse_field_dictionary_columns_text,
+)
 from src.schema_registry.parsers.ddl_parser import parse_postgres_columns
 from src.storage import storage_from_env
 from src.storage.base import ObjectStorage
@@ -48,6 +52,9 @@ _TRUE_VALUES = {"y", "yes", "true", "1"}
 _PARSERS = {
     "postgres_ddl": parse_postgres_columns,
     "csv": parse_csv_text,
+    # Internal: only field_dictionary_ingest writes this format (a csv that
+    # also carries each field's decimal scale).
+    "field_dictionary_csv": parse_field_dictionary_columns_text,
 }
 
 # Fields the per-run diff compares between the previous curated snapshot and
