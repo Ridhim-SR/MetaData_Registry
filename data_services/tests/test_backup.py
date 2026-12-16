@@ -4,7 +4,7 @@ import threading
 from moto import mock_aws
 
 from src.storage import backup
-from src.storage.backup import Bucket, backup_after_run, compare, copy, setup
+from src.storage.backup import Bucket, backup_after_run, compare, copy, drill, setup
 from src.storage.local import LocalObjectStorage
 from src.storage.s3 import S3ObjectStorage
 
@@ -229,3 +229,17 @@ def test_setup_creates_a_missing_main_bucket(account):
     assert "brand-new-main" not in [b["Name"] for b in bak.client.list_buckets()["Buckets"]]
     setup(new_main, bak, "us-east-1")
     assert bak.client.get_bucket_versioning(Bucket="brand-new-main")["Status"] == "Enabled"
+
+
+def test_drill_reads_sample_back_from_backup_and_flags_problems(buckets):
+    main, bak = buckets
+    for name in "abc":
+        _put(main, f"dev/{name}.txt", name.encode())
+    copy(main, bak, "dev/")
+    ok, bad = drill(main, bak, "dev/", sample=2)
+    assert len(ok) == 2 and bad == []
+
+    _put(bak, "dev/a.txt", b"corrupted")
+    ok, bad = drill(main, bak, "dev/", sample=10)
+    assert bad == ["dev/a.txt"] and sorted(ok) == ["dev/b.txt", "dev/c.txt"]
+    assert drill(main, bak, "nothing/", sample=5) == ([], [])

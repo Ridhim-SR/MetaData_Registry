@@ -651,10 +651,15 @@ python3 -m src.storage.backup verify --all
 | Check the backup is complete and identical (monthly) | `python3 -m src.storage.backup verify` |
 | Catch up after a failed backup | `python3 -m src.storage.backup copy` |
 | See what a restore would bring back | `python3 -m src.storage.backup restore --dry-run` |
+| Prove the backup can really be read (restore drill, quarterly) | `python3 -m src.storage.backup drill` (random sample, read-only; `--sample N`, `--all`) |
 | Bring back missing files | `python3 -m src.storage.backup restore`, then `sync` |
 | Also replace files that differ | `python3 -m src.storage.backup restore --overwrite` |
 
 These cover this environment's folder (`local/`, `dev/` or `prod/`). Add `--all` for the whole bucket.
+
+**Weekly automatic check.** `.github/workflows/backup-verify.yml` runs `verify --all` and a 20-file `drill` every Monday and goes red (GitHub emails watchers) if anything is missing, different or unreadable. It needs the `WASABI_*` repository secrets listed at the top of that file (use the pipeline user's key); without them it skips itself.
+
+**Billing alert (one-time, Wasabi console, no code).** Account owner: Wasabi console → *Billing* → set a usage/spend alert (for example at 70 % of the plan's storage) so growth never surprises anyone. Then glance at the bucket sizes once a month.
 
 In the Wasabi console, the backup is its own bucket (`pwd-schema-registry-backup`, Frankfurt), with the same folders as the main one.
 
