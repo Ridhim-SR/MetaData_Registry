@@ -5,6 +5,7 @@ date automatically.
     python3 -m src.storage.backup copy    [--all]
     python3 -m src.storage.backup verify  [--all]
     python3 -m src.storage.backup restore [--all] [--overwrite] [--dry-run]
+    python3 -m src.storage.backup drill   [--all] [--sample N]
 
 - setup (once per bucket, with the admin key) makes the backup bucket with
   Object Lock (nothing in it can be deleted for LOCK_DAYS), keeps old
@@ -17,6 +18,9 @@ date automatically.
 - verify checks every file has an identical copy in the backup.
 - restore copies files back from the backup (missing ones only, unless
   --overwrite).
+- drill proves the backup can really be READ: it downloads a random sample
+  of files from the backup and checks each byte-for-byte against the main
+  bucket. Read-only. verify compares sizes/ETags; drill actually restores.
 
 copy/verify/restore cover this ENVIRONMENT's folder (local/, dev/ or prod/); --all
 covers the whole bucket. Wasabi's own bucket replication isn't used because
@@ -113,6 +117,30 @@ def compare(source: Bucket, target: Bucket, prefix: str) -> Diff:
         else:
             diff.same += 1
     return diff
+
+
+DEFAULT_DRILL_SAMPLE = 10
+
+
+def drill(source: Bucket, backup: Bucket, prefix: str, sample: int = DEFAULT_DRILL_SAMPLE) -> tuple[list[str], list[str]]:
+    """Download up to `sample` randomly chosen files from the backup and
+    compare each with the main bucket. Returns (ok, bad) keys; bad means
+    unreadable from the backup or different from the main copy. Read-only."""
+
+    import random
+
+    keys = sorted(_objects(backup, prefix))
+    chosen = sorted(random.sample(keys, min(sample, len(keys))))
+    ok, bad = [], []
+    for key in chosen:
+        try:
+            restored = backup.client.get_object(Bucket=backup.name, Key=key)["Body"].read()
+            original = source.client.get_object(Bucket=source.name, Key=key)["Body"].read()
+        except ClientError:
+            bad.append(key)
+            continue
+        (ok if restored == original else bad).append(key)
+    return ok, bad
 
 
 def _worker_count(variable: str, default: int) -> int:
@@ -422,9 +450,12 @@ def _main(argv: list[str]) -> int:
     p_setup.add_argument("--create-key", action="store_true", help="with --pipeline-user: make it a new access key")
     for name, text in (("copy", "copy new/changed files to the backup"),
                        ("verify", "check the backup has an identical copy of every file"),
-                       ("restore", "copy files back from the backup")):
+                       ("restore", "copy files back from the backup"),
+                       ("drill", "download a random sample from the backup and compare it with the main copy")):
         p = sub.add_parser(name, help=text)
         p.add_argument("--all", action="store_true", help="the whole bucket, not just this ENVIRONMENT's folder")
+    sub.choices["drill"].add_argument("--sample", type=int, default=DEFAULT_DRILL_SAMPLE,
+                                      help=f"how many files to test (default {DEFAULT_DRILL_SAMPLE})")
     p_restore = sub.choices["restore"]
     p_restore.add_argument("--overwrite", action="store_true", help="also replace files that differ from the backup")
     p_restore.add_argument("--dry-run", action="store_true", help="show what would be restored, change nothing")
@@ -493,6 +524,17 @@ def _main(argv: list[str]) -> int:
             return 1
         print(f"All {diff.same} file(s) in {where} have an identical copy in {backup.name}.")
         return 0
+
+    if args.command == "drill":
+        ok, bad = drill(main, backup, prefix, args.sample)
+        for key in bad:
+            print(f"  FAILED: {key}")
+        if not ok and not bad:
+            print(f"Nothing to test: {backup.name} has no files under {where}.")
+            return 1
+        print(f"Restore drill: {len(ok)} of {len(ok) + len(bad)} sampled file(s) from {backup.name} "
+              f"read back identical to {where}.")
+        return 1 if bad else 0
 
     restored = copy(backup, main, prefix, overwrite=args.overwrite, dry_run=args.dry_run)
     for key in restored:
