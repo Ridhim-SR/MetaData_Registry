@@ -1248,6 +1248,8 @@ Keep the stored copies as the source of truth, or re-apply `tag_review.csv`.
 **Still open:** **local** stack only (2026-12-17): 26 databases / 26 tables / 434 columns, every
 column field-tagged and given a reviewed level, 213 Hindi names, 0 blank descriptions, CAT-3, owner
 `Animal Husbandry Department` (Group team created on local OpenMetadata). Not pushed and not on
-dev; the Group team does not exist on dev OpenMetadata yet. The republish with levels wiped the 26 dataset
-display names locally: the database display-name fix (013fda6, `feature/display-names`) is
-not on `main`, so every republish clears them. Table display names are not affected.
+dev; the Group team does not exist on dev OpenMetadata yet. This branch carries the database display-name fix
+from `feature/display-names` (013fda6, cherry-picked): without it every republish clears the
+dataset display names, as the levels republish did here. With it, 26/26 names are back and
+survive a second publish. That fix is not on `main` yet; it is shared publish code, so it
+affects every department's republish.
