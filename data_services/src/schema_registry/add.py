@@ -179,6 +179,40 @@ def _catalog_bytes_from_ref(storage: ObjectStorage, ref: str, kind: str) -> tupl
     return path.read_bytes(), None
 
 
+def _nothing_stored_for_dataset(storage: ObjectStorage, department: str, dataset: str) -> bool:
+    """True when this environment holds no input file and no pipeline output
+    for the dataset. The add archive (intake/) does not count: add writes it
+    before reading the catalog's current file."""
+
+    slug = lookups.slugify(dataset)
+    return not storage.list(input_key(department, dataset, "")) and not storage.list(
+        paths.table_prefix(department, slug, "")
+    )
+
+
+def _existing_catalog_bytes(
+    storage: ObjectStorage, ref: str, kind: str, department: str, dataset: str,
+) -> tuple[bytes | None, str | None]:
+    """The catalog's current file for this dataset, read to keep its tags.
+
+    (None, None) for a first upload: catalog.yaml can reach main (PR merged)
+    before the dataset's first upload to an environment, so it names a key
+    that does not exist there yet. Nothing was ever stored for the dataset,
+    so there are no tags to keep. If anything is stored for it, the missing
+    file is lost rather than new, and this still refuses: its tags may exist
+    nowhere else, so restore it first."""
+
+    if ref.startswith(inputs.STORAGE_SCHEME):
+        key = ref[len(inputs.STORAGE_SCHEME):].lstrip("/")
+        if not storage.exists(key) and _nothing_stored_for_dataset(storage, department, dataset):
+            logger.info(
+                f"Catalog {kind} '{key}' is not in storage and nothing is stored for "
+                f"{department}/{dataset} yet: first upload to this environment"
+            )
+            return None, None
+    return _catalog_bytes_from_ref(storage, ref, kind)
+
+
 def _metadata_with_tags(
     columns: list[dict],
     metadata_bytes: bytes | None,
@@ -345,8 +379,11 @@ def _tagged_field_dictionary(
     existing_tags = {}
     existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
     if existing_ref:
-        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
-        existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
+        existing_bytes, _ = _existing_catalog_bytes(
+            storage, existing_ref, "field dictionary", department, dataset
+        )
+        if existing_bytes is not None:
+            existing_tags = _field_dictionary_tags(inputs.decode(existing_bytes))
     return _field_dictionary_with_tags(
         storage, department, dataset, inputs.decode(source_bytes), source_bytes, existing_tags,
     )
@@ -379,8 +416,12 @@ def _tagged_irrigation_dictionary(
 
     existing: dict[tuple[str, str], str] = {}
     existing_ref = _current_field_dictionary_ref(catalog_path, department, dataset)
+    existing_bytes = None
     if existing_ref:
-        existing_bytes, _ = _catalog_bytes_from_ref(storage, existing_ref, "field dictionary")
+        existing_bytes, _ = _existing_catalog_bytes(
+            storage, existing_ref, "field dictionary", department, dataset
+        )
+    if existing_bytes is not None:
         old_headers, old_rows = _irrigation_rows(inputs.decode(existing_bytes))
         old_tag_header = "Tags" if "Tags" in old_headers else "Tag" if "Tag" in old_headers else None
         if old_tag_header:
@@ -577,7 +618,9 @@ def add(
         existing_key = None
         existing_metadata = None
         if existing_ref:
-            existing_metadata, existing_key = _catalog_bytes_from_ref(storage, existing_ref, "metadata")
+            existing_metadata, existing_key = _existing_catalog_bytes(
+                storage, existing_ref, "metadata", department, dataset
+            )
         base_metadata = metadata_bytes if metadata_path else existing_metadata
         previous_tags = _previous_tags(storage, department, dataset, table)
         if metadata_path and existing_metadata is not None:
