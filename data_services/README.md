@@ -1163,3 +1163,76 @@ uploading, so a broken conversion fails before anything is written.
 columns (2026-12-09), 108/108 classified, CAT-3, owner `Labour Department`. It is not committed, not
 pushed and not on dev. The `Labour Department` Group team that the owner resolves to does not exist in
 dev OpenMetadata yet. Dev never had the earlier 7-table layout, so a Dev run needs no cleanup.
+
+### Animal Husbandry Department delivery — 2026-12
+
+Two portals, each sent as a field template plus a dataset-details workbook, no data rows:
+`Pashudhan_Field_Template.xlsx` / `Pashudhan_Database.xlsx` (10 datasets) and
+`Goashray_Field_Template.xlsx` / `Goashray_Database.xlsx` (16 datasets), in
+`Datasets/Animal Husbandry/`. Each dataset is one table: 26 datasets, 26 tables, 434 columns.
+The department's `Raw Files/` folder holds reports with real records (cow lists, death
+registers, WhatsApp photos); **none of it is ingested**. `Raw Files/Processed/` holds older
+copies of the templates with the same fields. They are read only for Pashudhan's
+`Contains Personal Data` answers, which the cleaned top-level copy dropped.
+
+Converted by `src/schema_registry/parsers/animal_husbandry_xlsx.py` into ordinary Field
+Dictionary CSVs (one per dataset), so nothing downstream needed an Animal Husbandry branch.
+`catalog.yaml` points at `storage:inputs/animal_husbandry_department/<dataset>/<table>_field_dictionary.csv`.
+
+- **Column ids come from the department's labels.** `field_id()` lowercases and joins with
+  `_`, splits camelCase (`AppointmentType` → `appointment_type`), and keeps meaning in symbols
+  (`Layer >90,000 - Units` → `layer_above_90000_units`, `%` → `pct`, `&` → `and`). It fixes one
+  misspelling (`Lattitude`). Two labels that become the same id are refused.
+- **Hindi screen labels become the column's `displayName`.** Pashudhan writes them inside the
+  description (`Serial No (screen label: क्रमांक)`); the converter moves them to `name_hindi`
+  (213 columns).
+- **Descriptions:** the department's own text always wins. A description that is only the label,
+  or Goashray's placeholder `<label> as recorded in the <X> dataset`, is replaced with a draft
+  from `--descriptions <csv>`. The drafts were written from metadata only (label, Hindi label,
+  format, allowed values, the department's remarks; never sample values) and need a human
+  review. `--require-descriptions` refuses a column still without one.
+- **Personal data → PII.** A `Contains Personal Data` = Yes (Goashray's template; Pashudhan's
+  older copy via `--personal-data`) is written as `Classification: PII` (48 columns). Every
+  other column's level comes from the shared name rules, which over-guess in this delivery
+  (`goashray_name`, `item_name`, `vaccination_name` → PII from the `_name` rule; cattle
+  treatment fields → Health). A reviewed list would fix that; the department has not been asked.
+- **Formats:** `DateTime (DD-MM-YYYY HH:MM)` / `Timestamp` now parse as
+  `timestamp without time zone` in the shared Field Dictionary parser (they used to become a
+  plain `date`). No stored file in any department had a Format cell starting that way, so
+  nothing else changes. An unknown `Data Format` is refused at conversion.
+- **Dataset details** come from the `*_Database.xlsx` sheets: all 26 are `CAT-3`,
+  `Citizen Centric`, `Department Provided`, API available; Pashudhan is Monthly, Goashray Daily.
+  The workbook's owner text (`Department of Animal Husbandry`) is replaced by the Group team
+  name `Animal Husbandry Department`. The department description is the one in
+  `Datasets/About Section for Departments in MDR.pdf`.
+- **Field tags:** no tag model was configured, so the shared rules tagged 205 columns. The other
+  229 were tagged by hand in the prepared CSVs from `curate.KNOWN_TAGS`: 183 the rules left
+  blank, and 46 rule tags that were clearly wrong (for example monthly counts named `*_month`
+  that the rules read as dates). Then the files were added again.
+- **Department quirks kept as sent:** Goashray's `Varchar(n)` sizes look measured from sample
+  data (`District Varchar(7)`); `gaushala_care_taker` has both `vikaskhand` and `vikashkhand`;
+  `Khashra` spelling. Two lint warnings on the department's own `total_govansh` text are false
+  positives, so Goashray converts without `--strict-descriptions`.
+
+```bash
+python -m src.schema_registry.parsers.animal_husbandry_xlsx \
+  --template "../Datasets/Animal Husbandry/Pashudhan_Field_Template.xlsx" \
+  --details "../Datasets/Animal Husbandry/Pashudhan_Database.xlsx" \
+  --personal-data "../Datasets/Animal Husbandry/Raw Files/Processed/Pashudhan_Field_Template.xlsx" \
+  --descriptions "../Datasets/Animal Husbandry/prepared/drafted_descriptions.csv" \
+  --out-dir "../Datasets/Animal Husbandry/prepared/Pashudhan" \
+  --require-descriptions --strict-descriptions
+python -m src.schema_registry.add "../Datasets/Animal Husbandry/prepared/Pashudhan/<table>_field_dictionary.csv" \
+  --department animal_husbandry_department --dataset <dataset> --field-dictionary --yes
+python -m src.schema_registry.sync --department animal_husbandry_department --yes
+```
+
+The prepared CSVs, `datasets.json` (dataset details per portal), `drafted_descriptions.csv` and
+`tag_review.csv` (every tag decision) live in `Datasets/Animal Husbandry/prepared/`, git-ignored
+with the delivery. Re-running the converter rewrites the prepared CSVs *without* the hand tags.
+Keep the stored copies as the source of truth, or re-apply `tag_review.csv`.
+
+**Still open:** **local** stack only (2026-12-17): 26 databases / 26 tables / 434 columns, every
+column field-tagged, 213 Hindi names, 0 blank descriptions, CAT-3, owner
+`Animal Husbandry Department` (Group team created on local OpenMetadata). Not pushed and not on
+dev; the Group team does not exist on dev OpenMetadata yet.
