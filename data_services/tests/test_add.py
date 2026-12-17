@@ -596,3 +596,83 @@ def test_field_dictionary_add_fills_tags_a_stored_snapshot_left_blank(setup, mon
 
     uploaded = {row["Dataset Field"]: row["tag"] for row in storage.read_csv("inputs/pwd/vishwakarma/dictionary.csv")}
     assert uploaded == {"total_cost": "Financial", "memo": ""}
+
+
+# A department's catalog entry can reach main (PR merged) before its first
+# upload to an environment: the entry then names a storage key that does not
+# exist there yet. That is a first upload, not a lost file.
+_MERGED_FIRST = _CATALOG + """
+      tenders:
+        category: CAT-3
+        field_dictionary: storage:inputs/pwd/tenders/dict.csv
+      works_ds:
+        category: CAT-3
+        tables:
+          works:
+            source: storage:inputs/pwd/works_ds/works.txt
+            format: postgres_ddl
+            metadata: storage:inputs/pwd/works_ds/works_meta.csv
+"""
+_TENDERS = (
+    "Dataset Name,Dataset Field,Format,Data Description,Mandatory (Y/N),tag\n"
+    "Tenders,tender_id,Text,Tender number,Y,Identifier\n"
+    "Tenders,bid_amount,Numeric,Amount bid in rupees,Y,Financial\n"
+)
+
+
+def test_first_upload_of_an_already_merged_field_dictionary_goes_ahead(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    catalog.write_text(_MERGED_FIRST)
+    before = catalog.read_text()
+    source = tmp_path / "dict.csv"
+    source.write_text(_TENDERS)
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "tenders")
+
+    uploaded = {row["Dataset Field"]: row["tag"] for row in storage.read_csv("inputs/pwd/tenders/dict.csv")}
+    assert uploaded == {"tender_id": "Identifier", "bid_amount": "Financial"}
+    assert catalog.read_text() == before
+
+
+def test_a_lost_field_dictionary_is_still_refused(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    catalog.write_text(_MERGED_FIRST)
+    # Published before: a snapshot exists, so the missing input really is lost
+    # and its tags may exist nowhere else.
+    storage.write_bytes("department/pwd/tenders/tenders/curated/schemas/20261201T000000Z.csv", b"name,tag\n")
+    source = tmp_path / "dict.csv"
+    source.write_text(_TENDERS)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    with pytest.raises(FileNotFoundError, match="missing from storage"):
+        add(storage, catalog, str(source), "pwd", "tenders")
+    assert not storage.exists("inputs/pwd/tenders/dict.csv")
+
+
+def test_a_lost_field_dictionary_is_refused_when_other_inputs_remain(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    catalog.write_text(_MERGED_FIRST)
+    storage.write_bytes("inputs/pwd/tenders/older_dict.csv", _TENDERS.encode())
+    source = tmp_path / "dict.csv"
+    source.write_text(_TENDERS)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    with pytest.raises(FileNotFoundError, match="missing from storage"):
+        add(storage, catalog, str(source), "pwd", "tenders")
+
+
+def test_first_upload_of_an_already_merged_table_writes_its_metadata_where_the_catalog_says(setup, monkeypatch):
+    storage, catalog, _, tmp_path = setup
+    catalog.write_text(_MERGED_FIRST)
+    source = tmp_path / "works.txt"
+    source.write_text("work_id integer NOT NULL, total_cost numeric")
+    monkeypatch.setattr("src.schema_registry.ai_metadata.has_model_provider", lambda: False)
+    monkeypatch.setattr("src.storage.backup.backup_after_run", lambda _: True)
+
+    add(storage, catalog, str(source), "pwd", "works_ds", table="works")
+
+    assert storage.exists("inputs/pwd/works_ds/works.txt")
+    tags = {row["name"]: row["tag"] for row in storage.read_csv("inputs/pwd/works_ds/works_meta.csv")}
+    assert tags["total_cost"] == "Financial"
