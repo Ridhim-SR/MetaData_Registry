@@ -19,6 +19,15 @@ def test_parse_format_numeric():
     assert parse_format("Numeric (12 Digits)") == ("numeric", 12)
 
 
+@pytest.mark.parametrize("text", ["Timestamp", "DateTime (DD-MM-YYYY HH:MM)", "Date Time", "date-time"])
+def test_parse_format_date_and_time_is_a_timestamp_not_a_date(text):
+    assert parse_format(text)[0] == "timestamp without time zone"
+
+
+def test_parse_format_plain_date_is_still_a_date():
+    assert parse_format("Date (DD-MM-YYYY)")[0] == "date"
+
+
 def test_parse_format_numeric_no_length():
     assert parse_format("Numeric (Currency in Rs.)") == ("numeric", None)
 

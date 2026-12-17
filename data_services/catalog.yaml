@@ -1503,3 +1503,343 @@ departments:
           This dataset records Registrations under UP Shops & Establishment
           Act, 1962.
         field_dictionary: storage:inputs/labour_department/shops_and_commercial_establishment_registration/shops_and_commercial_establishment_registration.csv
+  animal_husbandry_department:
+    name: Animal Husbandry Department
+    description: >-
+      The Animal Husbandry Department promotes livestock welfare, animal
+      disease control, and breed improvement. It records data on livestock
+      censuses, artificial insemination cycles and animal vaccination drives.
+    datasets:
+      cattle_handover_beneficiaries:
+        display_name: "Cattle Handover Beneficiaries"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Livestock keepers given cattle under Poshan Mission / Sahbhagita
+        field_dictionary: storage:inputs/animal_husbandry_department/cattle_handover_beneficiaries/beneficiary_handover_field_dictionary.csv
+        table_display_names:
+          beneficiary_handover: "Cattle Handover Beneficiaries"
+      brihad_go_sanrakshan_kendra:
+        display_name: "Brihad Go Sanrakshan Kendra"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Construction and operating status of large cattle protection centres
+        field_dictionary: storage:inputs/animal_husbandry_department/brihad_go_sanrakshan_kendra/brihad_kendra_field_dictionary.csv
+        table_display_names:
+          brihad_kendra: "Brihad Go Sanrakshan Kendra"
+      cattle_in_shelters:
+        display_name: "Cattle in Shelters"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Monthly district report of cattle protected in shelters
+        field_dictionary: storage:inputs/animal_husbandry_department/cattle_in_shelters/shelter_cattle_monthly_field_dictionary.csv
+        table_display_names:
+          shelter_cattle_monthly: "Cattle in Shelters"
+      destitute_cattle_shelter_details:
+        display_name: "Destitute Cattle Shelter Details"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Capacity, vaccination and grant status of shelters
+        field_dictionary: storage:inputs/animal_husbandry_department/destitute_cattle_shelter_details/shelter_details_monthly_field_dictionary.csv
+        table_display_names:
+          shelter_details_monthly: "Destitute Cattle Shelter Details"
+      artificial_insemination:
+        display_name: "Artificial Insemination"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Monthly cattle and buffalo artificial insemination
+        field_dictionary: storage:inputs/animal_husbandry_department/artificial_insemination/ai_monthly_field_dictionary.csv
+        table_display_names:
+          ai_monthly: "Artificial Insemination"
+      vaccination_progress:
+        display_name: "Vaccination Progress"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Monthly vaccination target and achievement
+        field_dictionary: storage:inputs/animal_husbandry_department/vaccination_progress/vaccination_monthly_field_dictionary.csv
+        table_display_names:
+          vaccination_monthly: "Vaccination Progress"
+      egg_production:
+        display_name: "Egg Production"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Monthly egg production by assisted and unassisted layer units
+        field_dictionary: storage:inputs/animal_husbandry_department/egg_production/egg_production_monthly_field_dictionary.csv
+        table_display_names:
+          egg_production_monthly: "Egg Production"
+      egg_entrepreneurs:
+        display_name: "Egg Entrepreneurs"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Layer farm entrepreneur register
+        field_dictionary: storage:inputs/animal_husbandry_department/egg_entrepreneurs/egg_entrepreneur_field_dictionary.csv
+        table_display_names:
+          egg_entrepreneur: "Egg Entrepreneurs"
+      chick_entrepreneurs:
+        display_name: "Chick Entrepreneurs"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Broiler parent (chick) entrepreneur register
+        field_dictionary: storage:inputs/animal_husbandry_department/chick_entrepreneurs/chick_entrepreneur_field_dictionary.csv
+        table_display_names:
+          chick_entrepreneur: "Chick Entrepreneurs"
+      chick_production:
+        display_name: "Chick Production"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Monthly
+        api_available: "Yes"
+        description: >-
+          Monthly chick production by assisted and unassisted units
+        field_dictionary: storage:inputs/animal_husbandry_department/chick_production/chick_production_monthly_field_dictionary.csv
+        table_display_names:
+          chick_production_monthly: "Chick Production"
+      goashray_list:
+        display_name: "Goashray List"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Register of cattle shelters with location, in-charge, bank and
+          capacity details
+        field_dictionary: storage:inputs/animal_husbandry_department/goashray_list/goashray_list_field_dictionary.csv
+      gaushala_care_taker:
+        display_name: "Gaushala Care Taker"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Caretakers appointed at shelters with duty and honorarium details
+        field_dictionary: storage:inputs/animal_husbandry_department/gaushala_care_taker/gaushala_care_taker_field_dictionary.csv
+      cow_list:
+        display_name: "Cow List"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Tag-wise list of cattle in shelters
+        field_dictionary: storage:inputs/animal_husbandry_department/cow_list/cow_list_field_dictionary.csv
+      govansh_vaccination:
+        display_name: "Govansh Vaccination"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Tag-wise cattle vaccination records
+        field_dictionary: storage:inputs/animal_husbandry_department/govansh_vaccination/govansh_vaccination_field_dictionary.csv
+      govansh_treatment:
+        display_name: "Govansh Treatment"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Tag-wise sickness, diagnosis and treatment records
+        field_dictionary: storage:inputs/animal_husbandry_department/govansh_treatment/govansh_treatment_field_dictionary.csv
+      castration:
+        display_name: "Castration"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Tag-wise castration records
+        field_dictionary: storage:inputs/animal_husbandry_department/castration/castration_field_dictionary.csv
+      cow_death:
+        display_name: "Cow Death"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Cattle death and veterinary certification records
+        field_dictionary: storage:inputs/animal_husbandry_department/cow_death/cow_death_field_dictionary.csv
+      cow_shifting:
+        display_name: "Cow Shifting"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Cattle moved out of shelters, with recipient details
+        field_dictionary: storage:inputs/animal_husbandry_department/cow_shifting/cow_shifting_field_dictionary.csv
+      fodder_consumption:
+        display_name: "Fodder Consumption"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Daily fodder and feed consumption by shelter
+        field_dictionary: storage:inputs/animal_husbandry_department/fodder_consumption/fodder_consumption_field_dictionary.csv
+      inventory:
+        display_name: "Inventory"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Fodder and feed stock entries with rate, quantity and vendor
+        field_dictionary: storage:inputs/animal_husbandry_department/inventory/inventory_field_dictionary.csv
+      inspection_checklist:
+        display_name: "Inspection Checklist"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Shelter inspection checklist scores
+        field_dictionary: storage:inputs/animal_husbandry_department/inspection_checklist/inspection_checklist_field_dictionary.csv
+      gochar_land:
+        display_name: "GoChar Land"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Gochar (grazing) land and fodder plantation details
+        field_dictionary: storage:inputs/animal_husbandry_department/gochar_land/gochar_land_field_dictionary.csv
+      contracted_farmers:
+        display_name: "Contracted Farmers"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Farmers contracted to supply fodder to shelters
+        field_dictionary: storage:inputs/animal_husbandry_department/contracted_farmers/contracted_farmers_field_dictionary.csv
+      fund_request:
+        display_name: "Fund Request"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Shelter maintenance fund requests and approvals
+        field_dictionary: storage:inputs/animal_husbandry_department/fund_request/fund_request_field_dictionary.csv
+      sahbhagita_beneficiary:
+        display_name: "Sahbhagita Beneficiary"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Sahbhagita scheme beneficiaries and bank details
+        field_dictionary: storage:inputs/animal_husbandry_department/sahbhagita_beneficiary/sahbhagita_beneficiary_field_dictionary.csv
+      sahbhagi_fund_request:
+        display_name: "Sahbhagi Fund Request"
+        category: CAT-3
+        owner: Animal Husbandry Department
+        steward:
+        dataset_type: Citizen Centric
+        schema_source: Department Provided
+        frequency: Daily
+        api_available: "Yes"
+        description: >-
+          Sahbhagita scheme fund requests and approvals
+        field_dictionary: storage:inputs/animal_husbandry_department/sahbhagi_fund_request/sahbhagi_fund_request_field_dictionary.csv

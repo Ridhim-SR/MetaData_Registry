@@ -132,7 +132,17 @@ def test_shipped_catalog_is_valid():
         "updasp",
         "sericulture",
         "labour_department",
+        "animal_husbandry_department",
     ]
+
+    # Animal Husbandry: 26 single-table field-dictionary datasets (Pashudhan
+    # and Goashray portals), all CAT-3, owned by the department's Group team.
+    ah = next(d for d in departments if d.id == "animal_husbandry_department")
+    assert ah.name == "Animal Husbandry Department"
+    assert len(ah.datasets) == 26
+    assert {ds.fields["category"] for ds in ah.datasets} == {"CAT-3"}
+    assert {ds.fields["owner"] for ds in ah.datasets} == {"Animal Husbandry Department"}
+    assert all(ds.field_dictionary.startswith("storage:inputs/animal_husbandry_department/") for ds in ah.datasets)
 
     # Kanya Sumangala is Women & Child Development, not Agriculture: two
     # citizen-facing datasets, both personal data (CAT-3), each described by

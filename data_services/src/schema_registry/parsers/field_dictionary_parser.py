@@ -35,6 +35,10 @@ FORMAT_TYPE_RULES: list[tuple[re.Pattern, str]] = [
     (re.compile(r"^numeric", re.IGNORECASE), "numeric"),
     (re.compile(r"^number", re.IGNORECASE), "numeric"),
     (re.compile(r"^decimal", re.IGNORECASE), "numeric"),
+    # Date and time together ("Timestamp", "DateTime (DD-MM-YYYY HH:MM)").
+    # Must come before the plain `^date` rule, which would otherwise read
+    # these as dates and drop the time.
+    (re.compile(r"^(timestamp|date\s*-?\s*time)", re.IGNORECASE), "timestamp without time zone"),
     (re.compile(r"^date", re.IGNORECASE), "date"),
     # Department-written date masks, e.g. "DD-MM-YYYY / Date".
     (re.compile(r"^dd[-./]mm[-./]yyyy", re.IGNORECASE), "date"),
