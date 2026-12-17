@@ -1192,10 +1192,23 @@ Dictionary CSVs (one per dataset), so nothing downstream needed an Animal Husban
   format, allowed values, the department's remarks; never sample values) and need a human
   review. `--require-descriptions` refuses a column still without one.
 - **Personal data → PII.** A `Contains Personal Data` = Yes (Goashray's template; Pashudhan's
-  older copy via `--personal-data`) is written as `Classification: PII` (48 columns). Every
-  other column's level comes from the shared name rules, which over-guess in this delivery
-  (`goashray_name`, `item_name`, `vaccination_name` → PII from the `_name` rule; cattle
-  treatment fields → Health). A reviewed list would fix that; the department has not been asked.
+  older copy via `--personal-data`) is written as `Classification: PII` (48 columns) and always
+  wins.
+- **Every other column has a reviewed level (2026-12-17), not a name-rule guess.**
+  `REVIEWED_CLASSIFICATION` in the converter gives each of the 266 other column ids a level. The
+  name rules got this delivery wrong: they read `goashray_name`, `item_name`, `vaccination_name`
+  as PII (from the `_name` rule) and cattle treatment as human Health, and they left 227
+  columns blank. The groups:
+  - **PII:** the department's answers, plus `farm_name` (a poultry farm's name usually carries
+    its owner's name; the same shared rule as business names).
+  - **Financial:** money amounts, rates, honorarium, the shelter's bank name.
+  - **Confidential:** free-text `remarks` about a beneficiary.
+  - **Public:** place names, public shelter locations, fixed list values.
+  - **Internal:** everything else (counts, targets, dates, statuses, ids, animal records).
+
+  Result: Internal 246, Public 118, PII 50, Financial 19, Confidential 1; none blank. A column
+  not in the list falls back to the name rules with a warning. The department has not been
+  asked to confirm these levels.
 - **Formats:** `DateTime (DD-MM-YYYY HH:MM)` / `Timestamp` now parse as
   `timestamp without time zone` in the shared Field Dictionary parser (they used to become a
   plain `date`). No stored file in any department had a Format cell starting that way, so
@@ -1233,6 +1246,8 @@ with the delivery. Re-running the converter rewrites the prepared CSVs *without*
 Keep the stored copies as the source of truth, or re-apply `tag_review.csv`.
 
 **Still open:** **local** stack only (2026-12-17): 26 databases / 26 tables / 434 columns, every
-column field-tagged, 213 Hindi names, 0 blank descriptions, CAT-3, owner
+column field-tagged and given a reviewed level, 213 Hindi names, 0 blank descriptions, CAT-3, owner
 `Animal Husbandry Department` (Group team created on local OpenMetadata). Not pushed and not on
-dev; the Group team does not exist on dev OpenMetadata yet.
+dev; the Group team does not exist on dev OpenMetadata yet. The republish with levels wiped the 26 dataset
+display names locally: the database display-name fix (013fda6, `feature/display-names`) is
+not on `main`, so every republish clears them. Table display names are not affected.

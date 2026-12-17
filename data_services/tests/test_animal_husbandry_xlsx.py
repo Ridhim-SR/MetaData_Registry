@@ -6,8 +6,11 @@ import pytest
 
 openpyxl = pytest.importorskip("openpyxl")
 
+from src.schema_registry.curate import CLASSIFICATION_LEVELS, auto_classify
 from src.schema_registry.parsers.animal_husbandry_xlsx import (
     DEPARTMENT_OWNER,
+    REVIEWED_CLASSIFICATION,
+    column_level,
     convert,
     field_id,
     format_text,
@@ -189,8 +192,33 @@ def test_personal_data_answer_becomes_pii(tmp_path):
     by = {r["Dataset Field"]: r for r in _read(path)}
     assert by["beneficiary_name"]["Classification"] == "PII"
     assert by["beneficiary_name"]["Personal Data (Y/N)"] == "Y"
-    assert by["farm_name"]["Classification"] == ""
+    # farm_name is PII from the reviewed list, not from the department's answer.
+    assert by["farm_name"]["Classification"] == "PII"
     assert by["farm_name"]["Personal Data (Y/N)"] == "N"
+
+
+def test_reviewed_levels_replace_the_name_rules():
+    # The name rules call these PII / Health / blank; the reviewed list does not.
+    assert column_level("goashray_name", "") == "Public"
+    assert column_level("vaccination_name", "") == "Public"
+    assert column_level("diagnosis", "") == "Internal"
+    assert column_level("layer_above_90000_units", "") == "Internal"
+    assert column_level("care_taker_mandeya", "") == "Financial"
+    assert column_level("remarks", "") == "Confidential"
+    # The department's personal-data Yes beats the reviewed list.
+    assert column_level("gender", "") == "Internal"
+    assert column_level("gender", "Yes") == "PII"
+    assert set(REVIEWED_CLASSIFICATION.values()) <= set(CLASSIFICATION_LEVELS)
+
+
+def test_unreviewed_column_falls_back_to_the_name_rules_with_a_warning(tmp_path, caplog):
+    template = _workbook(tmp_path / "t.xlsx", TEMPLATE_HEADER, [
+        _template_row("Applicant Email", "Email address of the applicant", fmt="Varchar", size=100),
+    ])
+    with caplog.at_level("WARNING"):
+        path, _ = convert(template, _details(tmp_path / "x.xlsx"), tmp_path / "out")["egg_entrepreneurs"]
+    assert _read(path)[0]["Classification"] == auto_classify("applicant_email")
+    assert "no reviewed level for ['applicant_email']" in caplog.text
 
 
 def test_two_labels_with_the_same_id_are_refused(tmp_path):
@@ -241,9 +269,19 @@ EXPECTED = {
 @REAL
 @pytest.mark.parametrize("portal", PORTALS)
 def test_real_delivery_converts_every_table(portal, tmp_path):
+    # Pashudhan's cleaned template dropped "Contains Personal Data"; its older
+    # copy still has the department's answers (Goashray's template has its own).
+    older = DELIVERY / "Raw Files" / "Processed" / f"{portal}_Field_Template.xlsx"
+    personal = load_personal_data(older) if portal == "Pashudhan" else None
     written = convert(DELIVERY / f"{portal}_Field_Template.xlsx", DELIVERY / f"{portal}_Database.xlsx",
-                      tmp_path)
+                      tmp_path, personal_data=personal)
     counts = {table: len(_read(path)) for path, table in written.values()}
     assert counts == EXPECTED[portal]
+    # Every column has a level: the department's PII answer or a reviewed one.
+    for path, table in written.values():
+        for row in _read(path):
+            assert row["Personal Data (Y/N)"] == "Y" or row["Dataset Field"] in REVIEWED_CLASSIFICATION, (
+                table, row["Dataset Field"])
+            assert row["Classification"] in CLASSIFICATION_LEVELS
     for path, table in written.values():
         assert list(parse_field_dictionary(str(path))) == [table]

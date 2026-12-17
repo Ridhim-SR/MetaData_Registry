@@ -34,6 +34,9 @@ What is changed on the way, and why:
   answer and becomes the column's classification ``PII``. A separate
   workbook (an earlier copy of the same template that still has the column)
   can supply the answers when the current template has dropped it.
+* **Every other column's level** comes from ``REVIEWED_CLASSIFICATION``, a
+  hand-reviewed level per column id, not from the shared name rules (which
+  misread this delivery: see the comment on the list).
 * **Format** is rebuilt from ``Data Format`` + ``Maximum Size``
   (``Varchar`` + 200 -> ``Varchar(200)``); ``DateTime ...`` becomes
   ``Timestamp`` so the date-and-time columns are not stored as plain dates.
@@ -59,6 +62,7 @@ from typing import NamedTuple
 
 import openpyxl
 
+from src.schema_registry.curate import CLASSIFICATION_LEVELS, auto_classify
 from src.schema_registry.registry.lookups import slugify
 from src.schema_registry.text_quality import ERROR, Issue, lint_identifier, lint_text
 from src.utils.logger import get_logger
@@ -270,6 +274,123 @@ def _yes(value: str) -> bool:
     return value.strip().lower() in {"yes", "y"}
 
 
+# Column sensitivity levels, reviewed by hand for every column of the 2026-12
+# delivery (2026-12-17), keyed by column id. Why not just curate.auto_classify():
+# its name rules read every "*_name" as a person (goashray_name, item_name,
+# vaccination_name -> PII) and animal treatment as human "Health", and leave
+# half the columns blank. The department's own "Contains Personal Data = Yes"
+# always wins over this list (48 columns, PII). A column missing from the list
+# falls back to auto_classify() with a warning, so a new field in a later
+# delivery is visible rather than silently guessed.
+#
+#   PII          person-identifying (department's answers, plus farm_name:
+#                a poultry farm's name usually carries its owner's name, the
+#                same cross-department rule as business names elsewhere)
+#   Financial    money amounts, rates, honorarium, the shelter's bank name
+#   Confidential free-text remarks written about a beneficiary
+#   Public       place names, location of public shelters, fixed list values
+#   Internal     everything else: counts, targets, dates, statuses, ids, and
+#                animal records -- animal treatment is not personal health data
+_REVIEWED_LEVELS: dict[str, tuple[str, ...]] = {
+    "PII": ("farm_name",),
+    "Confidential": ("remarks",),
+    "Financial": tuple(
+        """
+        rate_quintal payment_other remaining_balance_in_account gp_requested_amount
+        cvo_approved_amount directorate_approved_amount bdo_vt_requested_amount care_taker_mandeya
+        bank_name rate_kg_ltr total_amount_rs poshan_mission_last_instalment_amount_rs
+        poshan_mission_cumulative_amount_rs sahbhagita_last_instalment_amount_rs
+        sahbhagita_cumulative_amount_rs amount_released_rs_lakh expenditure_rs_lakh
+        """.split()
+    ),
+    "Public": tuple(
+        """
+        district tehsil division block development_block vikaskhand vikashkhand vikas_khand_name
+        nagar_nigam_nagar_palika_nagar_panchayat goashray_district rural_urban address_type
+        village_name latitude longitude pin_code goashray_name gaushala gochar_land_name
+        governing_body_name goashray_type shelter_type unit_type_capacity crop_type fodder
+        fodder_planted_name item_name vaccination_name inventory_type shifting_type appointment_type
+        working_shift settlement_type inspected_by_role_name financial_year
+        """.split()
+    ),
+    "Internal": tuple(
+        """
+        tag_number castration_date quantity_kg gender death_date death_time certification_date
+        certification_place death_cause created_at age in_milk tag_status shifting_date
+        consumption_date consumption_time daily_consumption_kg_ltr is_verified start_date end_date
+        total_days total_govansh request_date cvo_cdo_approved_date request_status_at_cvo
+        fund_status status_remark sr_no appointment_date duty_time duty_hours is_lock
+        govansh_capacity gaushala_area_in_hectare total_inspection_count total_area_in_hectare
+        plot_no_khashra_no fodder_planted_area_in_hectare fodder_planted_date modified_at
+        sickness_date symptom diagnosis key_prescription operation_procedure treatment_result
+        recovered recovery_date vaccination_date interval max_dosage_count next_dose inspection_date
+        sufficient_availability_of_feed_and_fodder general_health_conditions_of_govansh
+        availability_of_shed_drinking_water_cleanliness_and_hygiene_condition_for_govansh_according_to_their_population
+        availability_of_protection_from_heat_cold_rain_weather
+        availability_and_records_maintenance_of_stock_register invoice_no inventory_date
+        weight_kg_ltr view_download cvo_approved cvo_cdo_report_status batch_id beneficiary_status
+        serial_no provisional_target provisional_cumulative_target cattle_ai_month
+        cattle_ai_cumulative buffalo_ai_month buffalo_ai_cumulative total_ai_month
+        total_ai_cumulative bharat_pashudhan_app_ai_month bharat_pashudhan_app_ai_cumulative
+        handover_date poshan_mission_cattle_handed_over poshan_mission_handover_date
+        poshan_mission_last_instalment_date sahbhagita_cattle_handed_over sahbhagita_handover_date
+        sahbhagita_last_instalment_date district_target site_address executing_agency work_started
+        work_start_date expected_completion_date construction_progress_pct cattle_sheltered
+        centre_status functional_if_complete utilisation_certificate
+        broiler_parent_above_30000_units broiler_parent_above_30000_bird_capacity
+        broiler_parent_above_30000_chicks_in_month broiler_parent_30000_units
+        broiler_parent_30000_chicks_in_month broiler_parent_20000_units
+        broiler_parent_20000_chicks_in_month broiler_parent_10000_units
+        broiler_parent_10000_chicks_in_month assisted_units_total assisted_birds_total
+        assisted_chicks_month assisted_chicks_cumulative unassisted_units unassisted_birds
+        unassisted_chicks_month unassisted_chicks_cumulative all_units all_chicks_month
+        all_chicks_cumulative annual_target cumulative_target layer_above_90000_units
+        layer_above_90000_bird_capacity layer_above_90000_eggs_in_month layer_90000_units
+        layer_90000_eggs_in_month layer_80000_units layer_80000_eggs_in_month layer_70000_units
+        layer_70000_eggs_in_month layer_60000_units layer_60000_eggs_in_month layer_50000_units
+        layer_50000_eggs_in_month layer_40000_units layer_40000_eggs_in_month layer_30000_units
+        layer_30000_eggs_in_month layer_20000_units layer_20000_eggs_in_month layer_10000_units
+        layer_10000_eggs_in_month assisted_eggs_month assisted_eggs_cumulative unassisted_eggs_month
+        unassisted_eggs_cumulative all_eggs_month all_eggs_cumulative target temporary_shelter_count
+        temporary_shelter_cattle_sheltered temporary_shelter_cattle_handed_over kanha_gaushala_count
+        kanha_gaushala_cattle_sheltered kanha_gaushala_cattle_handed_over kanji_house_count
+        kanji_house_cattle_sheltered kanji_house_cattle_handed_over large_protection_centre_count
+        large_protection_centre_cattle_sheltered large_protection_centre_cattle_handed_over
+        total_shelters total_cattle_sheltered deaths_month deaths_cumulative
+        current_cattle_after_deaths total_handed_over handed_over_died_released_month
+        handed_over_died_released_cumulative cattle_with_keepers
+        cattle_in_shelters_after_deaths_and_handover registered_gaushala_count
+        registered_gaushala_cattle unregistered_gaushala_count unregistered_gaushala_cattle
+        all_gaushalas_count all_gaushalas_cattle grand_total_cattle_protected
+        cattle_remaining_to_be_protected ear_tagging_count ear_tagging_cattle castration_month
+        castration_cumulative ai_of_females_month ai_of_females_cumulative shelter_capacity
+        cattle_against_capacity cattle_vaccinated shelters_with_grant_demand_sent
+        shelters_with_grant_received sahbhagita_handover_month sahbhagita_handover_cumulative
+        shelters_with_other_funding_csr_local_body fmd_target fmd_month fmd_cumulative fmd_reason
+        hs_target hs_month hs_cumulative hs_reason ppr_target ppr_month ppr_cumulative ppr_reason
+        brucellosis_target brucellosis_month brucellosis_cumulative brucellosis_reason other_target
+        other_month other_cumulative other_reason total_target total_month total_cumulative
+        """.split()
+    ),
+}
+REVIEWED_CLASSIFICATION: dict[str, str] = {
+    column: level for level, columns in _REVIEWED_LEVELS.items() for column in columns
+}
+if len(REVIEWED_CLASSIFICATION) != sum(len(c) for c in _REVIEWED_LEVELS.values()):
+    raise RuntimeError("animal_husbandry_xlsx: a column is listed under two levels")
+if not set(_REVIEWED_LEVELS) <= set(CLASSIFICATION_LEVELS):
+    raise RuntimeError("animal_husbandry_xlsx: unknown level in _REVIEWED_LEVELS")
+
+
+def column_level(column: str, personal_data_answer: str) -> str:
+    """The column's classification: the department's personal-data Yes wins,
+    then the reviewed list, then the shared name rules."""
+
+    if _yes(personal_data_answer):
+        return "PII"
+    return REVIEWED_CLASSIFICATION.get(column) or auto_classify(column)
+
+
 def convert(
     template_path: str | Path,
     details_path: str | Path,
@@ -320,6 +441,7 @@ def convert(
         records: list[dict[str, str]] = []
         ids: dict[str, str] = {}
         missing: list[str] = []
+        unreviewed: list[str] = []
         problems: dict[tuple[str, str], Issue] = {}
         for row in field_rows:
             label = row["Name"]
@@ -341,6 +463,8 @@ def convert(
                 missing.append(label)
 
             answer = row.get("Contains Personal Data") or personal_data.get((table, label), "")
+            if not _yes(answer) and column not in REVIEWED_CLASSIFICATION:
+                unreviewed.append(column)
             records.append(
                 {
                     "Dataset Name": table,
@@ -351,7 +475,7 @@ def convert(
                     "Personal Data (Y/N)": "Y" if _yes(answer) else ("N" if answer else ""),
                     "name_hindi": hindi,
                     "tag": row.get("Tags", ""),
-                    "Classification": "PII" if _yes(answer) else "",
+                    "Classification": column_level(column, answer),
                 }
             )
             for location, issues in (
@@ -361,6 +485,11 @@ def convert(
                 for issue in issues:
                     problems.setdefault((location, f"{issue.kind}:{issue.text}"), issue)
 
+        if unreviewed:
+            logger.warning(
+                f"animal_husbandry_xlsx: {table}: no reviewed level for {unreviewed}; "
+                "used the shared name rules -- add them to _REVIEWED_LEVELS"
+            )
         if require_descriptions and missing:
             raise ValueError(f"Table {table!r}: {len(missing)} column(s) without a description: {missing}")
         for issue in lint_identifier(table):
