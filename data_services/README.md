@@ -369,6 +369,7 @@ For a new dataset, `add` leaves these blank. Fill in what you know in `catalog.y
 ```yaml
       vishwakarma:
         display_name: "Application/system name"
+        frontend_display_name: "Name shown on the website"
         category: CAT-3            # CAT-1 | CAT-2 | CAT-3 | CAT-4
         owner: PWD IT Cell
         steward: PWD data steward
@@ -516,7 +517,7 @@ Departments don't send field tags (`FieldTag.*`); we make them. **`add` fills ev
 ### Dataset details (category, owner, steward, frequency, timeline, api_available, description)
 
 Edit them in `catalog.yaml` → PR → merge → `sync`. No new file or `add` needed.
-- Set dataset `display_name` to the application/system name and table `display_name` to the inventory's dataset name. The catalog keys and table names remain stable IDs used by storage and table references.
+- Set dataset `display_name` to the application/system name and table `display_name` to the inventory's dataset name. `frontend_display_name` is the dataset's name as the website should show it; it is published as its own custom property (`frontendDisplayName`) on the Database and never changes `display_name` in OpenMetadata. Every dataset in `catalog.yaml` has one (a test checks this). The catalog keys and table names remain stable IDs used by storage and table references.
 - **Field-dictionary datasets** can't put `display_name` on a table, because their tables come from the file. Instead:
   - a dataset with **one** table gives that table its own `display_name` automatically;
   - a dataset with **several** tables lists them, by table id, under `table_display_names` (an unlisted one has no display name):
@@ -924,7 +925,7 @@ Every run adds new files with the time in the name, so the full history stays. O
 | Ours | In OpenMetadata |
 |---|---|
 | Department (`pwd`) | Database service. Its name is the id (`pwd`); the full department name from the catalog is shown as its display name |
-| Dataset (`vishwakarma`) | Database: description, category tag, and owner / steward / frequency / timeline / API as custom properties |
+| Dataset (`vishwakarma`) | Database: `display_name` as its display name; description, category tag, and owner / steward / frequency / timeline / API / `frontendDisplayName` as custom properties |
 | `schema:` (default `public`) | Schema |
 | Table | Table: columns with a plain-language type (`dataTypeDisplay`, e.g. `Numeric`), descriptions, plus an `extraMetadata` custom property: JSON with the column details not shown elsewhere (nullable, default, scale, unit, ...) and the curated file it came from, kept for later use |
 | Column tags | `FieldTag` (Financial, Geospatial, ...), `DataSensitivity` (CAT-1 to CAT-4), `BusinessGlossary` terms |

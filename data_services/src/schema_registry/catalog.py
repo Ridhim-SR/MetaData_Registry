@@ -27,6 +27,10 @@ SCHEMA_SOURCES = ("Department Provided", "Public Extraction")
 # catalog key -> datasets.csv field
 _DATASET_FIELD_KEYS = {
     "display_name": "display_name",
+    # The dataset's name as the website should show it. Kept apart from
+    # `display_name` (OpenMetadata's own displayName) so the website name can
+    # change without touching OpenMetadata's.
+    "frontend_display_name": "frontend_display_name",
     "category": "category",
     "dataset_type": "dataset_type",
     "schema_source": "schema_source",

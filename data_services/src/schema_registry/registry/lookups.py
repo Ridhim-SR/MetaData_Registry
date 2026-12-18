@@ -347,7 +347,7 @@ def upsert_dataset(
 
 
 DATASET_FIELDS = (
-    "display_name", "category", "dataset_type", "schema_source", "api_available", "owner", "steward", "frequency",
+    "display_name", "frontend_display_name", "category", "dataset_type", "schema_source", "api_available", "owner", "steward", "frequency",
     "timeline", "dataset_description",
 )
 

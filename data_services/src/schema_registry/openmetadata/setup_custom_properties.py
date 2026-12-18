@@ -1,6 +1,6 @@
 """One-time setup: register the OpenMetadata Custom Properties that
 `openmetadata/publish.py`'s `_ensure_database()` pushes values into for the
-dataset-level fields (`api_available`/`owner`/`steward`/`frequency`/`timeline`/`dataset_type`/`schema_source`) that
+dataset-level fields (`api_available`/`owner`/`steward`/`frequency`/`timeline`/`dataset_type`/`schema_source`/`frontend_display_name`) that
 have no built-in Database field, the Table's `extraMetadata`, and each
 column's `classification` (its MDSF level). Entity *type* changes like this aren't
 something the regular create-or-update entity APIs can make, so this is a
@@ -34,6 +34,7 @@ _DESCRIPTIONS = {
     "timeline": "The period/date range this dataset covers.",
     "datasetType": "Who the dataset is about: 'Citizen Centric' or 'Administrative'.",
     "schemaSource": "Where the schema came from: 'Department Provided' or 'Public Extraction'.",
+    "frontendDisplayName": "The dataset's name as the website shows it (catalog.yaml `frontend_display_name`).",
     "extraMetadata": "JSON with the column details not shown elsewhere (nullable, default, scale, ...), kept for later use.",
     "classification": (
         "MDSF per-field classification level (Public, Internal, Confidential, Restricted, "

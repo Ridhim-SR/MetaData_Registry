@@ -5,6 +5,8 @@
 # file, open a PR, and run sync after it's merged. See README.
 #
 # Per dataset (all optional; blank = not set):
+#   display_name           the dataset's name in OpenMetadata
+#   frontend_display_name  the dataset's name as the website shows it
 #   category      CAT-1 | CAT-2 | CAT-3 | CAT-4
 #   dataset_type  Citizen Centric | Administrative
 #   owner, steward, frequency, timeline, api_available (Y/N), description
@@ -37,6 +39,7 @@ departments:
     datasets:
       vishwakarma:
         display_name: "Vishwakarma"
+        frontend_display_name: "Vishwakarma"
         category: CAT-3
         owner: Public Works Department (PWD)
         steward:
@@ -53,6 +56,7 @@ departments:
             metadata: storage:inputs/pwd/vishwakarma/pwd_vishwakarma_full_raw_columns_metadata.csv
       chanakya:
         display_name: "Chanakya"
+        frontend_display_name: "Chanakya"
         category: CAT-3
         owner: Public Works Department (PWD)
         steward:
@@ -94,6 +98,7 @@ departments:
             metadata: storage:inputs/pwd/billsummary/billsummary_metadata.csv
       prahari:
         display_name: "Prahari"
+        frontend_display_name: "Prahari"
         category: CAT-3
         owner: Public Works Department (PWD)
         steward:
@@ -129,6 +134,7 @@ departments:
     datasets:
       distribution_record_dataset:
         display_name: "Distribution Records"
+        frontend_display_name: "Distribution Record Dataset"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -171,6 +177,7 @@ departments:
             metadata: storage:inputs/agri_dept/distribution_record_dataset/online_booking_details_metadata.csv
       farmer_registration_master_dataset:
         display_name: "Farmer Registration Master"
+        frontend_display_name: "Farmer Registration Master Dataset"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -192,6 +199,7 @@ departments:
             metadata: storage:inputs/agri_dept/farmer_registration_master_dataset/farmer_registration_field_dictionary.csv
       scheme_physical_financial_progress_dataset:
         display_name: "Scheme Physical and Financial Progress"
+        frontend_display_name: "Scheme Physical Financial Progress Dataset"
         category: CAT-3
         owner: Agriculture Department
         steward:
@@ -232,6 +240,7 @@ departments:
     datasets:
       mgnrega:
         display_name: "MGNREGA"
+        frontend_display_name: "MGNREGS"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -255,6 +264,7 @@ departments:
           work_structure: "Work Structure"
       mla_lads:
         display_name: "MLA Local Area Development Scheme (MLA LADS)"
+        frontend_display_name: "MLA LADS"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -278,6 +288,7 @@ departments:
             metadata: storage:inputs/rural_development_department/mla_lads/mla_lads_financial_status_metadata.csv
       awas:
         display_name: "Pradhan Mantri Awas Yojana - Gramin (PMAY-G)"
+        frontend_display_name: "PMAY"
         category: CAT-1
         owner: Rural Development Department
         steward:
@@ -303,10 +314,11 @@ departments:
 
     datasets:
       janhit_horticulture:
+        frontend_display_name: "Janhit Horticulture"
         category: CAT-3
         owner: Horticulture Department
         steward:
-        dataset_type:
+        dataset_type: Citizen Centric
         schema_source: Department Provided
         frequency:
         timeline: ongoing
@@ -534,10 +546,11 @@ departments:
             format: csv
             metadata: storage:inputs/horticulture_department/janhit_horticulture/verificationReport_metadata.csv
       dbt_schemes:
+        frontend_display_name: "DBT Schemes"
         category: CAT-3
         owner: Horticulture Department
         steward:
-        dataset_type:
+        dataset_type: Citizen Centric
         schema_source: Department Provided
         frequency:
         timeline: ongoing
@@ -982,6 +995,7 @@ departments:
             metadata: storage:inputs/horticulture_department/dbt_schemes/YearMaster_metadata.csv
       district_vegetable_crops:
         display_name: District-wise Area and Production of Vegetable Crops, Uttar Pradesh
+        frontend_display_name: "District Vegetable Crops"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -994,6 +1008,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_vegetable_crops/district_vegetable_crops_field_dictionary.csv
       district_fruit_crops:
         display_name: District-wise Area and Production of Fruit Crops, Uttar Pradesh
+        frontend_display_name: "District Fruit Crops"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1006,6 +1021,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_fruit_crops/district_fruit_crops_field_dictionary.csv
       district_spice_crops:
         display_name: District-wise Area and Production of Spice Crops, Uttar Pradesh
+        frontend_display_name: "District Spice Crops"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1018,6 +1034,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_spice_crops/district_spice_crops_field_dictionary.csv
       district_flower_crops:
         display_name: District-wise Area and Production of Flower Crops, Uttar Pradesh
+        frontend_display_name: "District Flower Crops"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1030,6 +1047,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_flower_crops/district_flower_crops_field_dictionary.csv
       district_medicinal_crops:
         display_name: District-wise Area and Production of Medicinal Crops, Uttar Pradesh
+        frontend_display_name: "District Medicinal Crops"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1042,6 +1060,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_medicinal_crops/district_medicinal_crops_field_dictionary.csv
       district_mentha:
         display_name: District-wise Area, Production and Productivity of Mentha, Uttar Pradesh
+        frontend_display_name: "District Mentha"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1054,6 +1073,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_mentha/district_mentha_field_dictionary.csv
       district_mushroom_production:
         display_name: District-wise Mushroom Production, Uttar Pradesh
+        frontend_display_name: "District Mushroom Production"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1066,6 +1086,7 @@ departments:
         field_dictionary: storage:inputs/horticulture_department/district_mushroom_production/district_mushroom_production_field_dictionary.csv
       crop_wise_final_estimate:
         display_name: Crop-wise Final Estimate of Horticulture Crops, Uttar Pradesh
+        frontend_display_name: "Crop Wise Final Estimate"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1088,6 +1109,7 @@ departments:
     datasets:
       kanya_sumangla_portal:
         display_name: "Kanya Sumangala Yojana Portal"
+        frontend_display_name: "Kanya Sumangla Portal"
         category: CAT-3
         owner: Women and Child Development Department
         steward:
@@ -1117,6 +1139,7 @@ departments:
           mksy_stage_6_higher_edu: "Stage 6 - Higher Education"
       pm_matru_vandana_yojana:
         display_name: "Pradhan Mantri Matru Vandana Yojana (PMMVY)"
+        frontend_display_name: "PM Matru Vandana Yojana"
         category: CAT-3
         owner: Women and Child Development Department
         steward:
@@ -1145,6 +1168,7 @@ departments:
     name: Non-Proprietary Data
     datasets:
       night_time_light_over_india:
+        frontend_display_name: "Night Time Light over India"
         category: CAT-1
         dataset_type:
         schema_source: Public Extraction
@@ -1168,6 +1192,7 @@ departments:
     datasets:
       restoration_and_renovation_works:
         display_name: "Restoration and Renovation Works"
+        frontend_display_name: "Restoration and Renovation Works"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1179,6 +1204,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/restoration_and_renovation_works/Monitoring_Management_System_Details(S17).csv
       irrigation_target_and_achievement:
         display_name: "Irrigation Targets and Achievements"
+        frontend_display_name: "Irrigation Target and Achievement"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1191,6 +1217,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/irrigation_target_and_achievement/irrigation_target_and_achievement.csv
       chief_minister_reference_cases_tracking:
         display_name: "Chief Minister Reference Cases"
+        frontend_display_name: "Chief Minister Reference Cases Tracking"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1202,6 +1229,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/chief_minister_reference_cases_tracking/chief_minister_reference_cases_tracking.csv
       public_representatives_reference_cases_status:
         display_name: "Public Representatives Reference Cases"
+        frontend_display_name: "Public Representatives Reference Cases Status"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1214,6 +1242,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/public_representatives_reference_cases_status/public_representatives_reference_cases_status.csv
       jal_shakti_minister_reference_cases_status:
         display_name: "Jal Shakti Minister Reference Cases"
+        frontend_display_name: "Jal Shakti Minister Reference Cases Status"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1225,6 +1254,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/jal_shakti_minister_reference_cases_status/jal_shakti_minister_reference_cases_status.csv
       tail_end_canal_water_supply_progress:
         display_name: "Tail-End Canal Water Supply Progress"
+        frontend_display_name: "Tail End Canal Water Supply Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1236,6 +1266,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/tail_end_canal_water_supply_progress/tail_end_canal_water_supply_progress.csv
       canal_desilting_progress:
         display_name: "Canal Desilting Progress"
+        frontend_display_name: "Canal Desilting Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1247,6 +1278,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/canal_desilting_progress/canal_desilting_progress.csv
       inspection_buildings:
         display_name: "Inspection Buildings"
+        frontend_display_name: "Inspection Buildings"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1258,6 +1290,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/inspection_buildings/inspection_buildings.csv
       organization_wise_revenue_collection:
         display_name: "Organisation-wise Revenue Collection"
+        frontend_display_name: "Organization Wise Revenue Collection"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1270,6 +1303,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/organization_wise_revenue_collection/organization_wise_revenue_collection.csv
       budget_allocation_major_heads_4700_4701:
         display_name: "Budget Allocation - Major Heads 4700 and 4701"
+        frontend_display_name: "Budget Allocation Major Heads 4700 4701"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1282,6 +1316,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/budget_allocation_major_heads_4700_4701/budget_allocation_major_heads_4700_4701.csv
       illegal_activities_fir:
         display_name: "Illegal Activities (FIRs)"
+        frontend_display_name: "Illegal Activities FIR"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1293,6 +1328,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/illegal_activities_fir/illegal_activities_fir.csv
       ponds_and_water_bodies_development_progress:
         display_name: "Ponds and Water Bodies Development Progress"
+        frontend_display_name: "Ponds and Water Bodies Development Progress"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1304,6 +1340,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/ponds_and_water_bodies_development_progress/ponds_and_water_bodies_development_progress.csv
       national_green_tribunal_case_tracking:
         display_name: "National Green Tribunal Cases"
+        frontend_display_name: "National Green Tribunal Case Tracking"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1315,6 +1352,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/national_green_tribunal_case_tracking/national_green_tribunal_case_tracking.csv
       mgnrega_irrigation_works:
         display_name: "MGNREGA Irrigation Works"
+        frontend_display_name: "MGNREGA Irrigation Works"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1326,6 +1364,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/mgnrega_irrigation_works/mgnrega_irrigation_works.csv
       inspection_reports:
         display_name: "Inspection Reports"
+        frontend_display_name: "Inspection Reports"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1337,6 +1376,7 @@ departments:
         field_dictionary: storage:inputs/irrigation_dept/inspection_reports/inspection_reports.csv
       open_access_portals:
         display_name: "Open Access Portals"
+        frontend_display_name: "Open Access Portals"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1352,6 +1392,7 @@ departments:
           contractor_management: "Contractor Management"
       flood_bulletin:
         display_name: "Flood Bulletin"
+        frontend_display_name: "Flood Bulletin"
         category: CAT-3
         owner: Irrigation Department
         steward:
@@ -1375,6 +1416,7 @@ departments:
     datasets:
       crop_area_estimate:
         display_name: "Crop Area Estimate"
+        frontend_display_name: "Crop Area Estimate"
         category: CAT-3
         owner: Project Coordination Unit, UPDASP
         steward: Additional Project Coordinator, UPDASP
@@ -1398,6 +1440,7 @@ departments:
       Uttar Pradesh.
     datasets:
       monthly_progress_report:
+        frontend_display_name: "Monthly Progress Report"
         category: CAT-3
         dataset_type: Administrative
         schema_source: Department Provided
@@ -1413,6 +1456,7 @@ departments:
         source_url:
         field_dictionary: storage:inputs/sericulture/monthly_progress_report/monthly_progress_report.csv
       mukhyamantri_resham_vikas_yojana:
+        frontend_display_name: "Mukhyamantri Resham Vikas Yojana"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Department Provided
@@ -1429,6 +1473,7 @@ departments:
         source_url:
         field_dictionary: storage:inputs/sericulture/mukhyamantri_resham_vikas_yojana/mukhyamantri_resham_vikas_yojana.csv
       resham_mitra:
+        frontend_display_name: "Resham Mitra"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Department Provided
@@ -1461,6 +1506,7 @@ departments:
       # "Labour Department delivery — 2026-12".
       notice_of_occupation:
         display_name: "Notice of Occupation"
+        frontend_display_name: "Notice of Occupation"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction
@@ -1476,6 +1522,7 @@ departments:
         field_dictionary: storage:inputs/labour_department/notice_of_occupation/notice_of_occupation.csv
       rooms_in_factory:
         display_name: "Rooms in Factory"
+        frontend_display_name: "Rooms in Factory"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction
@@ -1491,6 +1538,7 @@ departments:
         field_dictionary: storage:inputs/labour_department/rooms_in_factory/rooms_in_factory.csv
       shops_and_commercial_establishment_registration:
         display_name: "Shops and Commercial Establishment Registration"
+        frontend_display_name: "Shops and Commercial Establishment Registration"
         category: CAT-3
         dataset_type: Citizen Centric
         schema_source: Public Extraction
@@ -1512,6 +1560,7 @@ departments:
     datasets:
       cattle_handover_beneficiaries:
         display_name: "Cattle Handover Beneficiaries"
+        frontend_display_name: "Cattle Handover Beneficiaries"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1526,6 +1575,7 @@ departments:
           beneficiary_handover: "Cattle Handover Beneficiaries"
       brihad_go_sanrakshan_kendra:
         display_name: "Brihad Go Sanrakshan Kendra"
+        frontend_display_name: "Brihad Go Sanrakshan Kendra"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1540,6 +1590,7 @@ departments:
           brihad_kendra: "Brihad Go Sanrakshan Kendra"
       cattle_in_shelters:
         display_name: "Cattle in Shelters"
+        frontend_display_name: "Cattle in Shelters"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1554,6 +1605,7 @@ departments:
           shelter_cattle_monthly: "Cattle in Shelters"
       destitute_cattle_shelter_details:
         display_name: "Destitute Cattle Shelter Details"
+        frontend_display_name: "Destitute Cattle Shelter Details"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1568,6 +1620,7 @@ departments:
           shelter_details_monthly: "Destitute Cattle Shelter Details"
       artificial_insemination:
         display_name: "Artificial Insemination"
+        frontend_display_name: "Artificial Insemination"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1582,6 +1635,7 @@ departments:
           ai_monthly: "Artificial Insemination"
       vaccination_progress:
         display_name: "Vaccination Progress"
+        frontend_display_name: "Vaccination Progress"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1596,6 +1650,7 @@ departments:
           vaccination_monthly: "Vaccination Progress"
       egg_production:
         display_name: "Egg Production"
+        frontend_display_name: "Egg Production"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1610,6 +1665,7 @@ departments:
           egg_production_monthly: "Egg Production"
       egg_entrepreneurs:
         display_name: "Egg Entrepreneurs"
+        frontend_display_name: "Egg Entrepreneurs"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1624,6 +1680,7 @@ departments:
           egg_entrepreneur: "Egg Entrepreneurs"
       chick_entrepreneurs:
         display_name: "Chick Entrepreneurs"
+        frontend_display_name: "Chick Entrepreneurs"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1638,6 +1695,7 @@ departments:
           chick_entrepreneur: "Chick Entrepreneurs"
       chick_production:
         display_name: "Chick Production"
+        frontend_display_name: "Chick Production"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1652,6 +1710,7 @@ departments:
           chick_production_monthly: "Chick Production"
       goashray_list:
         display_name: "Goashray List"
+        frontend_display_name: "Goashray List"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1665,6 +1724,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/goashray_list/goashray_list_field_dictionary.csv
       gaushala_care_taker:
         display_name: "Gaushala Care Taker"
+        frontend_display_name: "Gaushala Care Taker"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1677,6 +1737,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/gaushala_care_taker/gaushala_care_taker_field_dictionary.csv
       cow_list:
         display_name: "Cow List"
+        frontend_display_name: "Cow List"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1689,6 +1750,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/cow_list/cow_list_field_dictionary.csv
       govansh_vaccination:
         display_name: "Govansh Vaccination"
+        frontend_display_name: "Govansh Vaccination"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1701,6 +1763,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/govansh_vaccination/govansh_vaccination_field_dictionary.csv
       govansh_treatment:
         display_name: "Govansh Treatment"
+        frontend_display_name: "Govansh Treatment"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1713,6 +1776,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/govansh_treatment/govansh_treatment_field_dictionary.csv
       castration:
         display_name: "Castration"
+        frontend_display_name: "Castration"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1725,6 +1789,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/castration/castration_field_dictionary.csv
       cow_death:
         display_name: "Cow Death"
+        frontend_display_name: "Cow Death"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1737,6 +1802,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/cow_death/cow_death_field_dictionary.csv
       cow_shifting:
         display_name: "Cow Shifting"
+        frontend_display_name: "Cow Shifting"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1749,6 +1815,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/cow_shifting/cow_shifting_field_dictionary.csv
       fodder_consumption:
         display_name: "Fodder Consumption"
+        frontend_display_name: "Fodder Consumption"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1761,6 +1828,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/fodder_consumption/fodder_consumption_field_dictionary.csv
       inventory:
         display_name: "Inventory"
+        frontend_display_name: "Inventory"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1773,6 +1841,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/inventory/inventory_field_dictionary.csv
       inspection_checklist:
         display_name: "Inspection Checklist"
+        frontend_display_name: "Inspection Checklist"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1785,6 +1854,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/inspection_checklist/inspection_checklist_field_dictionary.csv
       gochar_land:
         display_name: "GoChar Land"
+        frontend_display_name: "Gochar Land"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1797,6 +1867,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/gochar_land/gochar_land_field_dictionary.csv
       contracted_farmers:
         display_name: "Contracted Farmers"
+        frontend_display_name: "Contracted Farmers"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1809,6 +1880,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/contracted_farmers/contracted_farmers_field_dictionary.csv
       fund_request:
         display_name: "Fund Request"
+        frontend_display_name: "Fund Request"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1821,6 +1893,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/fund_request/fund_request_field_dictionary.csv
       sahbhagita_beneficiary:
         display_name: "Sahbhagita Beneficiary"
+        frontend_display_name: "Sahbhagita Beneficiary"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:
@@ -1833,6 +1906,7 @@ departments:
         field_dictionary: storage:inputs/animal_husbandry_department/sahbhagita_beneficiary/sahbhagita_beneficiary_field_dictionary.csv
       sahbhagi_fund_request:
         display_name: "Sahbhagi Fund Request"
+        frontend_display_name: "Sahbhagi Fund Request"
         category: CAT-3
         owner: Animal Husbandry Department
         steward:

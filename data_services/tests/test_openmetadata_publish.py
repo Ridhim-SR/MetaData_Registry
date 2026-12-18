@@ -362,6 +362,31 @@ def test_publish_table_pushes_dataset_category_and_description_to_database(tmp_p
     assert [t.tagFQN.root for t in database_request.tags] == ["DataSensitivity.CAT-3"]
 
 
+def test_frontend_display_name_is_published_as_its_own_property_and_leaves_display_name_alone(tmp_path):
+    storage = LocalObjectStorage(tmp_path / "storage")
+    lookups.register_department(storage, "pwd", "Public Works Department")
+    run(
+        department="pwd",
+        dataset="vishwakarma",
+        table_name="t1",
+        source_file=_write_ddl(tmp_path),
+        storage=storage,
+        source_format="postgres_ddl",
+    )
+    lookups.set_dataset_fields(
+        storage, "pwd.vishwakarma", "pwd", "vishwakarma",
+        {"display_name": "Vishwakarma", "frontend_display_name": "Vishwakarma Works System"},
+    )
+    client = _fake_client()
+    publish_table(client, storage, "pwd.vishwakarma.t1")
+
+    assert _last_patch_body(client, "/databases/")["/extension"]["frontendDisplayName"] == "Vishwakarma Works System"
+    database_request = next(
+        call.args[0] for call in client.create_or_update.call_args_list if _unwrap(call.args[0].name) == "vishwakarma"
+    )
+    assert _unwrap(database_request.displayName) == "Vishwakarma"
+
+
 def test_publish_table_clears_stale_category_and_description_on_republish(tmp_path):
     """create_or_update()'s PUT merges tags/extension instead of replacing
     them (same quirk as column tags) -- without _replace_entity_fields(), a
@@ -404,6 +429,7 @@ def test_publish_table_clears_stale_category_and_description_on_republish(tmp_pa
         "timeline": "",
         "datasetType": "",
         "schemaSource": "",
+        "frontendDisplayName": "",
     }
     assert patch_body["/description"] == "PWD's master works dataset."
 
@@ -433,6 +459,7 @@ def test_publish_table_clears_stale_category_and_description_on_republish(tmp_pa
         "timeline": "",
         "datasetType": "",
         "schemaSource": "",
+        "frontendDisplayName": "",
     }
     assert patch_body["/description"] == ""
 

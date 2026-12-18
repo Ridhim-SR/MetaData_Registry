@@ -12,6 +12,7 @@ departments:
     datasets:
       vishwakarma:
         display_name: "Chanakya - Site Master"
+        frontend_display_name: "Chanakya Site Master"
         category: CAT-3
         owner: PWD IT Cell
         tables:
@@ -33,6 +34,7 @@ def test_valid_catalog_parses():
     (ds,) = dept.datasets
     assert ds.fields["category"] == "CAT-3" and ds.fields["owner"] == "PWD IT Cell"
     assert ds.fields["display_name"] == "Chanakya - Site Master"
+    assert ds.fields["frontend_display_name"] == "Chanakya Site Master"
     assert ds.fields["frequency"] == ""
     assert ds.fields["dataset_type"] == ""
     assert ds.fields["schema_source"] == ""
@@ -40,6 +42,17 @@ def test_valid_catalog_parses():
     assert (v.format, v.schema, v.metadata) == ("postgres_ddl", "public", None)
     assert (works.format, works.schema, works.metadata) == ("csv", "ops", "storage:inputs/pwd/works_meta.csv")
     assert works.display_name == "Works"
+
+
+def test_every_dataset_in_the_catalog_has_a_frontend_display_name():
+    catalog = load_catalog(Path(__file__).resolve().parents[1] / "catalog.yaml")
+    missing = [
+        f"{department.id}.{dataset.name}"
+        for department in catalog
+        for dataset in department.datasets
+        if not dataset.fields["frontend_display_name"]
+    ]
+    assert missing == []
 
 
 def test_dataset_type_values_parse():

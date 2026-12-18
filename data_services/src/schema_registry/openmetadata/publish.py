@@ -411,6 +411,7 @@ _CUSTOM_PROPERTY_NAMES = {
     "timeline": "timeline",
     "dataset_type": "datasetType",
     "schema_source": "schemaSource",
+    "frontend_display_name": "frontendDisplayName",
 }
 
 
@@ -960,6 +961,7 @@ def _prepare_table(
             "timeline": dataset_row.get("timeline", ""),
             "dataset_type": dataset_row.get("dataset_type", ""),
             "schema_source": dataset_row.get("schema_source", ""),
+            "frontend_display_name": dataset_row.get("frontend_display_name", ""),
         },
         owner_ref=_resolve_owner(client, dataset_row.get("owner", "")),
     )
