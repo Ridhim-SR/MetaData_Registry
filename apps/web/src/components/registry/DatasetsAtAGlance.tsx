@@ -42,7 +42,7 @@ export function DatasetsAtAGlance() {
     detail: c.name,
     count: byCat?.[`CAT-${c.level}`] ?? 0,
     color: CAT_COLORS[c.level],
-  })).filter((r) => r.key !== "CAT-4" || r.count > 0);
+  }));
   if ((byCat?.unclassified ?? 0) > 0) {
     catRows.push({ key: "unclassified", label: t("notClassified"), detail: null, count: byCat!.unclassified, color: "var(--text-muted)" });
   }
