@@ -9,6 +9,7 @@ from src.openmetadata.visibility import (  # noqa: E402
     can_view_full,
     count_by_classification,
     count_by_dataset_type,
+    dataset_display_name,
     dataset_fqn,
     effective_visibility_map,
     group_datasets,
@@ -293,3 +294,27 @@ def test_card_tags_include_column_tags_but_not_cat():
     [card] = visible_catalog(tables, databases, vmap, None)
     assert card["classification"] == "CAT-1"
     assert card["tags"] == ["FieldTag.Geospatial", "MDSF.PII"]
+
+
+def test_dataset_display_name_prefers_frontend_display_name():
+    db = {"name": "awas", "displayName": "Pradhan Mantri Awas Yojana", "extension": {"frontendDisplayName": "PMAY"}}
+    assert dataset_display_name(db, "awas") == "PMAY"
+
+
+def test_dataset_display_name_falls_back_to_display_name_then_name():
+    assert dataset_display_name({"name": "awas", "displayName": "Awas Yojana"}, "awas") == "Awas Yojana"
+    assert dataset_display_name({"name": "awas", "displayName": None, "extension": {}}, "awas") == "awas"
+    assert dataset_display_name({"name": "awas", "extension": {"frontendDisplayName": "  "}}, "awas") == "awas"
+    assert dataset_display_name({}, "awas") == "awas"
+
+
+def test_dataset_cards_use_frontend_display_name():
+    tables = [_table("ag.db.s1.a", "a")]
+    vmap = {"ag.db.s1.a": {"visibility": "public", "department": "agriculture"}}
+    databases = [{
+        "fullyQualifiedName": "ag.db", "name": "db", "displayName": None,
+        "extension": {"frontendDisplayName": "Distribution Record Dataset"},
+    }]
+    assert group_datasets(tables, vmap, databases)[0]["name"] == "Distribution Record Dataset"
+    cards = visible_catalog(tables, databases, vmap, None)
+    assert [c["name"] for c in cards] == ["Distribution Record Dataset"]
