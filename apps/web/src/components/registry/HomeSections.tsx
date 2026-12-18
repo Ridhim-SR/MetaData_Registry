@@ -17,11 +17,8 @@ const IN_LINES: Array<{ y: number; color: string; label: I18nKey }> = [
   { y: 150, color: "var(--public-fg)", label: "homeFlowSpreadsheets" },
   { y: 210, color: "var(--navy-900)", label: "homeFlowRecords" },
 ];
-// Out of the registry, the lines spread and meet again at a single "Users" badge.
-const OUT_LINES = [
-  { y: 50, color: "var(--blue-700)" },
-  { y: 120, color: "var(--saffron)" },
-  { y: 190, color: "var(--public-fg)" },
+// Out of the registry, a single line runs to the "Users" badge.
+const OUT_LINES = [{ y: 120, color: "var(--saffron)"},
 ];
 
 // What the registry records for each dataset (shown inside the hero's registry card).

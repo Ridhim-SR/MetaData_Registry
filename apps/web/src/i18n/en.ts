@@ -48,7 +48,7 @@ export const en = {
   tabTables: "Tables",
   tabColumns: "Columns",
   viewAllCount: "View all {count} →",
-
+ 
   // ── Phase 1: shared + app shell + home page ──
   notProvided: "Not provided",
   retry: "Retry",
@@ -62,14 +62,14 @@ export const en = {
   datasetWordOne: "dataset",
   datasetWordOther: "datasets",
   signIn: "Sign In",
-
+ 
   skipToMain: "Skip to main content",
   textSize: "Text size",
   textSizeDecrease: "Decrease text size",
   textSizeReset: "Reset text size",
   textSizeIncrease: "Increase text size",
   langToggleLabel: "Switch language to Hindi",
-  siteHomeLabel: "SDA Metadata Registry home",
+  siteHomeLabel: "State Metadata Registry home",
   emblemAlt: "State emblem of Uttar Pradesh",
   siteTitle: "State Metadata Registry",
   govUP: "Government of Uttar Pradesh",
@@ -85,9 +85,9 @@ export const en = {
   logoutAs: "Logout ({name})",
   login: "Login",
   toggleNav: "Toggle navigation menu",
-
+ 
   footerLabel: "Footer",
-  footerSiteName: "SDA Metadata Registry",
+  footerSiteName: "State Metadata Registry",
   isbLogoAlt: "ISB Bharti Institute of Public Policy",
   footerInfo: "Information",
   footerAbout: "About",
@@ -97,8 +97,8 @@ export const en = {
   footerLegal: "Legal",
   footerTerms: "Terms",
   footerPrivacy: "Privacy",
-  footerCopyright: "© {year} SDA Metadata Registry. All rights reserved.",
-
+  footerCopyright: "© {year} State Metadata Registry. All rights reserved.",
+ 
   heroAria: "Discover government data",
   heroTitle: "Discover Government Data & Metadata",
   heroSubtitle: "Find datasets, understand their structure, ownership and access level.",
@@ -109,13 +109,13 @@ export const en = {
   search: "Search",
   popularSearches: "Popular searches:",
   searchFor: "Search for {term}",
-
+ 
   statsAria: "Catalog statistics",
   statsLoading: "Loading statistics",
   statsError: "Unable to load catalog information. Please try again.",
-
+ 
   glanceTitle: "Datasets at a glance",
-  glanceSubtitle: "What the registry holds, how its datasets are classified, and who they are about.",
+  glanceSubtitle: "What the registry holds, how its datasets are classified, and whom they belong to.",
   byClassification: "By classification",
   byDatasetType: "By dataset type",
   notClassified: "Not classified",
@@ -124,7 +124,7 @@ export const en = {
   typeCitizenCentricDetail: "About citizens and beneficiaries",
   typeAdministrative: "Administrative",
   typeAdministrativeDetail: "Schemes, budgets and works",
-
+ 
   catName1: "Open Access",
   catMeaning1: "Anonymised, aggregated or non-personal data.",
   catAccess1: "Open to everyone; no login required.",
@@ -134,12 +134,12 @@ export const en = {
   catName3: "Restricted Access",
   catMeaning3: "Personal or sensitive data at individual or entity level.",
   catAccess3: "Shared only on an approved access request.",
-  catName4: "Non-Shareable",
+  catName4: "Non Shareable",
   catMeaning4: "Classified or legally restricted data.",
   catAccess4: "Not shared; internal government use only.",
   catInfoLabel: "What do the data categories mean?",
   catInfoTitle: "Data categories",
-
+ 
   topDepartments: "Top Departments",
   topDepartmentsSubtitle: "Departments with the most published datasets.",
   viewAllDepartments: "View all departments",
@@ -147,7 +147,7 @@ export const en = {
   deptError: "Unable to load departments. Please try again.",
   deptEmpty: "No departments published yet.",
   deptEmptyHint: "Departments will appear here once metadata is published.",
-
+ 
   recentlyUpdated: "Recently Updated Datasets",
   latestDatasets: "Latest Datasets",
   browseAll: "Browse all →",
@@ -156,7 +156,7 @@ export const en = {
   datasetsUnavailable: "Dataset information is temporarily unavailable.",
   noDatasets: "No datasets published yet.",
   noDatasetsHint: "New datasets will appear here once departments publish them.",
-
+ 
   noDescription: "No description",
   lastUpdated: "Last updated:",
   viewDataset: "View Dataset",
@@ -168,9 +168,9 @@ export const en = {
   requestFailed: "Could not send the request. Please try again.",
   accessDepartment: "Department-only",
   accessConfidential: "Confidential",
-
+ 
   howTitle: "How It Works",
-
+ 
   ctaAria: "Get access",
   ctaMyDeptTitle: "Explore your department's metadata",
   ctaBrowseTitle: "Browse the catalog",
@@ -180,7 +180,7 @@ export const en = {
   ctaGoMyDept: "Go to My Department",
   ctaNeedAccess: "Need access to more data?",
   ctaSignInBody: "Sign in with your department account to access department and restricted metadata.",
-
+ 
   // ── Phase 2: Catalog (Explore) + Departments ──
   exploreTitle: "Explore the Catalog",
   exploreSubtitle: "Discover datasets, tables, columns, and metadata across government departments.",
@@ -236,7 +236,7 @@ export const en = {
   pagePrev: "‹ Prev",
   pageNext: "Next ›",
   pageOf: "Page {page} of {pages}",
-
+ 
   deptDirTitle: "Department Directory",
   deptDirSubtitle: "Browse metadata by department. Select a department to see its datasets.",
   breadcrumb: "Breadcrumb",
@@ -299,21 +299,21 @@ export const en = {
   cColumnDescriptions: "Column descriptions",
   cColumnTags: "Column tags",
   cApi: "API availability",
-
+ 
   // ── Phase 4: static pages + sign-in ──
   backToHome: "← Back to home",
-  aboutP1: "The SDA Metadata Registry is the official metadata catalogue of the Government of Uttar Pradesh. It describes datasets held by state departments — what each dataset contains, which department owns it, and who is allowed to access it.",
+  aboutP1: "The State Metadata Registry is the official metadata catalogue of the Government of Uttar Pradesh. It describes datasets held by state departments — what each dataset contains, which department owns it, and who is allowed to access it.",
   aboutP2: "The registry publishes metadata (titles, structure, ownership and access levels), not raw data records. Datasets marked Public can be explored by anyone. Department-only and Restricted datasets show a summary; full details require signing in with a department account or requesting access from the owning department.",
   aboutP3: "Departments are listed in the {dirLink}, and every dataset can be found through the {catalogLink}.",
   contactP1: "For questions about a specific dataset, open its page in the {catalogLink} and use the Request Access button — the owning department reviews each request.",
   contactP2: "Each department's page in the {dirLink} lists its published contact details where the department has provided them.",
   contactP3: "For account issues such as sign-in problems or a missing department on your account, contact your department's nodal officer or the registry administrator.",
   privacyTitle: "Data Privacy Policy",
-  privacyBody: "The SDA Metadata Registry is a metadata catalogue: it describes datasets (titles, tables, columns, ownership and access levels) and does not publish raw data records. The formal data privacy policy for this portal will be published here.",
+  privacyBody: "The State Metadata Registry is a metadata catalogue: it describes datasets (titles, tables, columns, ownership and access levels) and does not publish raw data records. The formal data privacy policy for this portal will be published here.",
   disclaimerTitle: "Disclaimer",
-  disclaimerBody: "The SDA Metadata Registry describes government datasets for discovery purposes only. Metadata is provided by the owning departments, who remain responsible for its accuracy. The formal disclaimer for this portal will be published here.",
+  disclaimerBody: "The State Metadata Registry describes government datasets for discovery purposes only. Metadata is provided by the owning departments, who remain responsible for its accuracy. The formal disclaimer for this portal will be published here.",
   copyrightTitle: "Copyrights Policy",
-  copyrightBody: "Metadata published on the SDA Metadata Registry remains the property of the owning department. The formal copyrights policy for this portal will be published here.",
+  copyrightBody: "Metadata published on the State Metadata Registry remains the property of the owning department. The formal copyrights policy for this portal will be published here.",
   email: "Email",
   password: "Password",
   signingIn: "Signing in…",
@@ -325,55 +325,54 @@ export const en = {
   signInFailed: "Sign-in failed",
   backToSignIn: "Back to sign in",
   completingSignIn: "Completing sign-in…",
-
+ 
   // ── Department data steward ──
   stewardCovers: "Looks after every dataset in this department.",
   stewardNotAssigned: "Not assigned yet",
-
+ 
   // ── Home page: about the registry ──
   aboutRegistryP1: "The State Metadata Registry of Uttar Pradesh is a pivotal step towards modernising data governance under the aegis of the State Transformation Commission. It serves as an authoritative catalogue for government data, establishing a unified discovery layer built on cross-system collaboration. Rather than pooling physical records into a centralized warehouse, the registry standardizes data definitions, schemas, access rules, and sensitivity tiers while leaving underlying datasets within departmental custody. This cataloguing approach simplifies data discovery across departments and government organisations, untangles inter-departmental sharing, and aligns everyday exchanges with statutory privacy mandates. By functioning as a searchable map across administrative tiers, it provides cross-departmental visibility while ensuring appropriate classification and masking safeguards remain firmly in place.",
   aboutRegistryP2: "Importantly, the registry elevates departmental records from trapped in silos into discoverable, trusted strategic assets. Instead of forcing government organisations to rebuild operational databases or disrupt routine administrative workflows, it gives them the structural set-up needed to connect the dots across governance domains. Government departments, government organisations and policy makers can verify what information exists, understand its precise meaning, and request automated exchange channels with confidence, transforming siloed administrative records into a coordinated foundation for public service delivery.",
   // ── Home page: showcase sections ──
   homeHeroTitle: "One trusted catalogue for Uttar Pradesh government data",
   homeHeroSubtitle: "Find what data each department holds, what it means and who looks after it.",
-  homeExploreCta: "Explore datasets",
+  homeExploreCta: "Explore Datasets",
   homeFlowAria: "Metadata from department systems, databases, spreadsheets and records flows into the registry and out to its users.",
-  homeFlowSystems: "Department systems",
+  homeFlowSystems: "Department Systems",
   homeFlowDatabases: "Databases",
   homeFlowSpreadsheets: "Spreadsheets",
-  homeFlowRecords: "Scheme records",
+  homeFlowRecords: "Scheme Records",
   homeFlowUsers: "Users",
-  homeCustodyTitle: "Departments keep custody",
+  homeCustodyTitle: "Departments Keep Custody",
   homeCustodyBody: "Only metadata is catalogued here. The datasets stay with the departments that own them.",
-  homeStandardTitle: "Common definitions",
-  homeStandardBody: "Tables, columns and owners are described in one format, so data can be compared across departments.",
-  homeClassifiedTitle: "Classified by access",
+  homeStandardTitle: "Common Definitions",
+  homeStandardBody: "Tables, columns and values are described in one format, so data can be compared across departments.",
+  homeClassifiedTitle: "Access Classification",
   homeClassifiedBody: "Every dataset has a CAT-1 to CAT-4 tier, so it is clear what is public and what needs approval.",
-  homeCardDefinitions: "Definitions and schemas",
+  homeCardDefinitions: "Definitions and Schemas",
   homeCardOwners: "Owners and Data Officers",
-  homeCardAccess: "Access rules",
-  homeCardTiers: "Sensitivity tiers (CAT-1 to CAT-4)",
+  homeCardAccess: "Access Rules",
+  homeCardTiers: "Sensitivity Tiers",
   // ── Home page: How it works ──
-  howHeading: "How the UP State Metadata Registry works",
+  howHeading: "How the State Metadata Registry works",
   howIntro: "A collaborative and transparent process to document, organise and share information about government data assets across Uttar Pradesh.",
-  howS1Title: "Departments maintain data",
+  howS1Title: "Departments Maintain Data",
   howS1Body: "Each department continues to own and manage its data in its own systems and applications.",
-  howS2Title: "Share metadata information",
+  howS2Title: "Share Metadata Information",
   howS2Body: "Departments provide key information about their datasets, using the standard template.",
-  howS3Title: "Registry curates and standardises",
-  howS3Body: "SDA maintains the Metadata Registry and formats and standardises the information.",
-  howS4Title: "Publish in registry",
+  howS3Title: "Registry Curates and Standardises",
+  howS3Body: "Metadata Registry formats and standardises the data and maintains the information.",
+  howS4Title: "Publish in Registry",
   howS4Body: "Approved metadata is made available through the registry for easy discovery.",
-  howS5Title: "Enable data discovery",
+  howS5Title: "Enable Data Discovery",
   howS5Body: "Users can search and explore available metadata across departments.",
-  howS6Title: "Keep information updated",
+  howS6Title: "Keep Information Updated",
   howS6Body: "Departments update their information periodically or when there are changes.",
   howStepLabel: "Step {n}",
-  howOurRoleTitle: "Our role: facilitate, standardise and support",
-  howOurRoleBody: "The State Data Authority (SDA) ensures the registry remains accurate, consistent and aligned with data governance standards, without requiring departments to share raw data or undertake unnecessary validation.",
-  howBenefitsTitle: "Key benefits",
-  howBenefitAccess: "Easy access to trusted metadata",
-  howBenefitInterop: "Better data interoperability",
-  howBenefitGovernance: "Improved data governance",
-  howBenefitDecisions: "Support for data-driven governance",
+  howBenefitsTitle: "Key Benefits",
+  howBenefitAccess: "Easy Access to Trusted Metadata",
+  howBenefitInterop: "Better Data Interoperability",
+  howBenefitGovernance: "Improved Data Governance",
+  howBenefitDecisions: "Support for Data-Driven Governance",
 } as const;
+ 
