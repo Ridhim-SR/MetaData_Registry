@@ -225,14 +225,36 @@ def visible_tables(
     return full, teasers
 
 
+# The dataset's name for the website, the `frontendDisplayName` custom property
+# on an OM database (set from catalog.yaml's `frontend_display_name` by
+# data_services sync). Kept apart from OM's own displayName on purpose.
+FRONTEND_DISPLAY_NAME_PROPERTY = "frontendDisplayName"
+
+
+def dataset_display_name(db: dict, database: str) -> str:
+    """A dataset's name as the website shows it.
+
+    frontendDisplayName first, then OM's displayName, then the database's own
+    name. Blank or non-text values fall through to the next one.
+    """
+    for value in (
+        ((db or {}).get("extension") or {}).get(FRONTEND_DISPLAY_NAME_PROPERTY),
+        (db or {}).get("displayName"),
+        (db or {}).get("name"),
+    ):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return database
+
+
 def _database_info(databases: list[dict], service: str, database: str) -> dict:
-    """Display metadata for one OM database (name/displayName/description)."""
+    """Display metadata for one OM database (name/description)."""
     for db in databases or []:
         db_fqn = db.get("fullyQualifiedName") or ""
         svc, name, _, _ = split_fqn(db_fqn + ".x")
         if svc == service and name == database:
             return {
-                "name": db.get("displayName") or db.get("name") or database,
+                "name": dataset_display_name(db, database),
                 "description": db.get("description"),
             }
     return {"name": database, "description": None}
